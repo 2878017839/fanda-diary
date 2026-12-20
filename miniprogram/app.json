@@ -1,0 +1,12 @@
+{
+  "pages": [
+    "pages/home"
+  ],
+  "window": {
+    "navigationBarTitleText": "饭搭账本",
+    "navigationBarBackgroundColor": "#faf8f2",
+    "backgroundColor": "#faf8f2"
+  },
+  "style": "v2"
+}
+
