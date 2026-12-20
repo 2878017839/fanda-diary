@@ -1,0 +1,153 @@
+<view class="page">
+ <block wx:if="{{screen==='home'}}">
+  <view class="row"><view class="switch"><view wx:for="{{['本周','本月','全部']}}" wx:key="*this" data-mode="{{index===0?'week':index===1?'month':'all'}}" class="{{(index===0?mode==='week':index===1?mode==='month':mode==='all')?'on':''}}" bindtap="periodTap">{{offset && index===0 && mode==='week'?'按周':offset && index===1 && mode==='month'?'按月':item}}</view></view><view class="link" bindtap="settings">饭搭子 · 设置</view></view>
+  <view class="hero {{tab==='sheet'?'sheet-hero':''}}">
+   <view class="range"><text wx:if="{{mode!=='all'}}" data-step="-1" bindtap="move">‹</text>{{heading}}<text wx:if="{{offset}}" data-step="1" bindtap="move">›</text></view>
+   <image wx:if="{{result.due.length<10}}" class="bowl" src="/bowl.svg" mode="aspectFit"/>
+   <block wx:if="{{tab!=='sheet'}}"><view class="label">还待收回</view><view class="big">¥ {{result.due}}</view></block>
+   <view class="row stats"><view>垫付合计<view>¥{{result.amount}}</view></view><view>我的分摊<view>¥{{result.mine}}</view></view><view>已经收回<view>¥{{result.received}}</view></view><view wx:if="{{tab==='sheet'}}">待收回<view class="period-due">¥{{result.due}}</view></view></view>
+  </view>
+  <view class="row tabs">
+   <view class="{{tab==='sheet'?'active':''}}" bindtap="tab" data-tab="sheet">分摊总表</view>
+   <view class="{{tab==='bills'?'active':''}}" bindtap="tab" data-tab="bills">聚餐记录 {{result.meals.length}}</view>
+   <view class="{{tab==='people'?'active':''}}" bindtap="tab" data-tab="people">按人结算</view>
+  </view>
+  <view wx:if="{{!result.meals.length}}" class="empty"><view class="title">{{offset?'这段时间没有聚餐':'这段时间还没记账'}}</view>记下饭店和金额，选好饭搭子就能平摊。</view>
+  <block wx:elif="{{tab==='sheet'}}">
+   <view class="row sheet-intro">点金额单独调整，其余人平摊余额。<text wx:if="{{result.columns.length>3}}" class="scroll-tip">左滑看更多 ›</text></view>
+   <scroll-view class="sheet-scroll" scroll-x="{{true}}" scroll-y="{{true}}">
+    <view class="sheet-body">
+     <view class="sheet-row sheet-head">
+      <view class="row-key">餐次 / 元</view>
+      <view class="cell" wx:for="{{result.columns}}" wx:key="id">{{item.name}}</view>
+     </view>
+     <view class="sheet-row meal-row" wx:for="{{result.meals}}" wx:key="id">
+      <view class="row-key" data-id="{{item.id}}" bindtap="showMeal">
+       <view class="shop-name truncate">{{item.shop}}</view>
+       <view class="meal-meta">{{item.month}}-{{item.short}}</view>
+       <view class="meal-cost">¥{{item.amount}}<text wx:if="{{item.locked}}">{{item.due==='0.00'?' · 已收齐':' · 部分已收'}}</text></view>
+      </view>
+      <block wx:for="{{item.cells}}" wx:key="id">
+       <view class="cell absent" wx:if="{{!item.amount}}">—</view>
+       <view wx:else class="cell fee-cell {{item.locked?'read':item.manual?'pinned':'editable'}}" data-id="{{item.id}}" data-mid="{{item.mid}}" bindtap="openFees">
+        <view class="fee-value">{{item.amount}}</view>
+        <view class="cell-badge" wx:if="{{item.paid||item.manual}}">{{item.paid?'已收':'指定'}}</view>
+       </view>
+      </block>
+     </view>
+     <view class="sheet-row total-row"><view class="row-key">分摊合计</view><view class="cell" wx:for="{{result.columns}}" wx:key="id">{{item.amount}}</view></view>
+     <view class="sheet-row due-row"><view class="row-key">待收回</view><view class="cell" wx:for="{{result.columns}}" wx:key="id">{{item.id?item.balance:'本人'}}</view></view>
+    </view>
+   </scroll-view>
+   <view class="hint sheet-help">点饭店看详情。已收款的餐次需先撤销收款再调整。</view>
+  </block>
+  <block wx:elif="{{tab==='bills'}}">
+   <view class="card row" wx:for="{{result.meals}}" wx:key="id" bindtap="showMeal" data-id="{{item.id}}">
+    <view class="date"><view>{{item.short}}</view>{{item.month}}</view>
+    <view class="grow"><view class="title">{{item.shop}}</view><view class="hint truncate">{{item.ids.length}} 人 · {{item.names}}</view><view class="green" wx:if="{{item.pics.length}}">{{item.pics.length}} 张凭证</view></view>
+    <view class="end"><view class="number">¥{{item.amount}}</view><view class="hint">{{item.due==='0.00'?'已结清':'待收 ¥'+item.due}}</view></view>
+   </view>
+  </block>
+  <block wx:else>
+   <view wx:if="{{result.due!=='0.00'}}" class="link copy-list" bindtap="copy">复制待收名单</view>
+   <view class="row card" wx:for="{{result.people}}" wx:key="id" bindtap="showPerson" data-id="{{item.id}}">
+    <view class="avatar">{{item.initial}}</view><view class="grow"><view class="title">{{item.name}}</view><view class="hint">{{item.lines.length}} 顿 · 分摊 ¥{{item.amount}}</view></view>
+    <view class="end">{{!item.id?'本人':item.due?'待收 ¥'+item.balance:'已结清'}}  ›</view>
+   </view>
+  </block>
+  <view class="dock"><button bindtap="newMeal">＋ 记一顿 · 勾选参与人</button></view>
+ </block>
+ <block wx:elif="{{screen==='form'}}">
+  <view class="row head">
+   <view class="link" bindtap="cancel">{{draft.id?'‹ 取消':'‹ 分摊总表'}}</view>
+   <view>{{draft.id?'修改聚餐':'记一顿'}}</view>
+   <picker mode="date" end="{{today}}" value="{{draft.date}}" bindchange="input" data-key="date"><view class="link">{{draft.date}} ▾</view></picker>
+  </view>
+  <view class="hero split-hero">
+   <image class="bowl" src="/bowl.svg" mode="aspectFit"/>
+   <label for="money" class="label">本次消费（元）</label>
+   <view class="row cost">¥<input id="money" type="digit" class="{{draft.money.length>8?'long-total':''}}" aria-label="本次消费金额" placeholder="0.00" placeholder-style="color:#78632e" value="{{draft.money}}" bindinput="input" data-key="money" maxlength="10"/></view>
+   <view class="row stats live-summary {{draft.money.length>8?'large-bill':''}}" aria-live="polite">
+    <view>{{summary.adjusted?'人均消费':summary.remainder?'人均（约）':'每人分摊'}}<view class="average">{{summary.average?'¥'+summary.average:'—'}}</view></view>
+    <view>我的分摊<view class="mine">{{summary.mine?'¥'+summary.mine:'—'}}</view></view>
+    <view>待收回<view class="due">{{summary.due?'¥'+summary.due:'—'}}</view></view>
+   </view>
+  </view>
+  <view class="card people-card">
+   <view class="row people-head">
+    <view class="title">勾选参与人</view><view class="count">已选 {{draft.ids.length}} 人</view>
+    <view class="link right" bindtap="selectAll">全选</view>
+    <view class="link" bindtap="clearPeople">清空</view>
+   </view>
+   <checkbox-group class="people-grid" bindchange="changePeople">
+    <label wx:for="{{roster}}" wx:key="id" class="diner {{item.selected?'selected':''}}">
+     <checkbox class="pick-mark" value="{{''+item.id}}" checked="{{item.selected}}" color="#176246" aria-label="{{item.name}}"></checkbox>
+     <view class="grow">
+      <view class="diner-name">{{item.name}}</view>
+      <view class="fee">{{item.selected?(item.fee?'¥'+item.fee:'已参与'):'未参与'}}{{item.manual?' · 指定':''}}</view>
+     </view>
+    </label>
+    <view class="diner add-person" bindtap="add">＋ 添加人员</view>
+   </checkbox-group>
+   <view wx:if="{{summary.warning}}" class="hint warn">{{summary.warning}}</view>
+   <view wx:elif="{{roster.length===1}}" class="hint">点「添加人员」输入姓名，新成员会自动勾选。</view>
+   <view wx:elif="{{summary.remainder}}" class="hint">余下 {{summary.remainder}} 分由参与平摊的人按勾选顺序各分 1 分。</view>
+   <view wx:if="{{summary.canAdjust}}" class="row customize" bindtap="openFees">
+    <view>{{summary.adjusted?'已指定个人金额':'默认平摊'}}</view><view class="link">调整个人分摊 ›</view>
+   </view>
+  </view>
+  <view class="card bill-info">
+   <view class="row"><label for="shop" class="label">饭店名称</label><view wx:if="{{lastShop}}" class="link truncate" bindtap="repeat">上次 · {{lastShop}}</view></view>
+   <input id="shop" aria-label="饭店名称" placeholder="在哪儿吃的？" value="{{draft.shop}}" bindinput="input" data-key="shop" maxlength="36"/>
+   <view>发票或小票 <text class="hint">选填 · 最多 3 张</text></view>
+   <view class="chips"><view wx:for="{{draft.pics}}" wx:key="*this"><image class="thumb" mode="aspectFill" src="{{item}}" data-src="{{item}}" bindtap="preview"/><view class="remove" bindtap="removePic" data-index="{{index}}">移除</view></view><view class="upload" wx:if="{{draft.pics.length<3}}" bindtap="choose">＋ 拍照 / 相册</view></view>
+   <input placeholder="备注（选填）" value="{{draft.note}}" data-key="note" bindinput="input" maxlength="100"/>
+  </view>
+  <view class="dock"><view class="error" wx:if="{{error}}">{{error}}</view><button bindtap="save" disabled="{{!draft.ids.length}}">{{draft.id?'保存修改':'保存这顿饭'}}</button></view>
+ </block>
+ <block wx:elif="{{screen==='detail' && meal}}">
+  <view class="row"><view class="link" bindtap="back">‹ 返回</view><view class="link" bindtap="edit">调整参与人和金额</view></view>
+  <view class="card"><view class="title">{{meal.date}} · {{meal.shop}}</view><view class="big">¥ {{meal.amount}}</view><view class="hint">{{meal.ids.length}} 人参与 · 待收 ¥{{meal.due}}</view><view>{{meal.note}}</view>
+   <view class="chips"><image wx:for="{{photos}}" wx:key="*this" class="thumb" src="{{item}}" mode="aspectFill" bindtap="preview" data-src="{{item}}"/></view>
+   <view wx:if="{{meal.locked}}" class="hint">修改分摊前，请先撤销本餐已记录的收款。</view>
+   <view wx:else class="link" data-mid="{{meal.id}}" bindtap="openFees">调整个人分摊 ›</view>
+   <view class="line row" wx:for="{{meal.shares}}" wx:key="id"><view class="grow">{{item.name}} · ¥{{item.amount}}{{item.manual?' · 指定':''}}<view class="hint" wx:if="{{item.paid}}">{{item.paid}} 已收</view></view><view wx:if="{{item.id && item.fee}}" class="link" bindtap="pay" data-id="{{item.id}}" data-mid="{{meal.id}}">{{item.paid?'撤销收款':'标记已收'}}</view><text wx:elif="{{item.id}}" class="hint">免付</text></view>
+  </view>
+  <view class="remove" bindtap="erase">删除记录</view>
+ </block>
+ <block wx:elif="{{screen==='person' && person}}">
+  <view class="row"><view class="link" bindtap="home">‹ 账本</view><view class="link" bindtap="copy">复制个人明细</view></view>
+  <view class="hero"><view>{{person.name}} · {{heading}}</view><view class="big">¥ {{person.balance}}</view>待收 / 共 {{person.lines.length}} 顿，分摊 ¥{{person.amount}}</view>
+  <view class="card row" wx:for="{{person.lines}}" wx:key="id" data-id="{{item.id}}" bindtap="showMeal"><view class="grow">{{item.shop}}<view class="hint">{{item.date}} · {{item.count}} 人{{item.manual?' · 指定金额':''}}</view></view><view class="end">¥{{item.fee}}<view class="hint">{{!person.id?'本人':item.fee==='0.00'?'免付':item.paid?item.paid+' 已收':'待收'}} ›</view></view></view>
+  <view class="dock" wx:if="{{person.due}}"><button bindtap="pay" data-id="{{person.id}}">确认已收 ¥{{person.balance}}</button></view>
+ </block>
+ <block wx:elif="{{screen==='members'}}">
+  <view class="row"><view class="link" bindtap="home">‹ 账本</view><view class="link" bindtap="add">＋ 添加饭搭子</view></view>
+  <view class="card"><view class="title">常用饭搭子</view><view class="hint">修改称呼会同步历史账单。隐藏只影响新聚餐。</view>
+   <view class="row line" wx:for="{{members}}" wx:key="id"><view class="grow">{{item.name}}</view><block wx:if="{{item.id}}"><view class="link" data-id="{{item.id}}" bindtap="add">改名</view><view class="link" data-id="{{item.id}}" bindtap="hide">{{item.hidden?'恢复':'隐藏'}}</view></block><text wx:else>垫付人</text></view>
+  </view>
+  <view class="card"><view class="title">本机账本</view><view class="hint">账目与图片仅保存在当前微信设备。换手机、清除数据或删除小程序前，请先备份。恢复仅限空账本。</view>
+   <view class="row"><view class="link" bindtap="exportBook">导出备份</view><view class="link" bindtap="importBook">恢复备份</view></view></view>
+ </block>
+ <view wx:else>账本读取异常，请保留本机数据，暂勿清理微信。</view>
+ <view wx:if="{{editor}}" class="fee-overlay">
+  <view class="fee-panel">
+   <view class="row"><view class="title">调整个人分摊</view><view class="link" bindtap="closeFees">取消</view></view>
+   <view class="row meal-summary"><view class="grow"><view class="label">{{editor.shop}}</view><view class="hint">{{editor.date}} · {{editor.rows.length}} 人</view></view><view class="number">¥{{editor.amount}}</view></view>
+   <view class="hint">输入金额即可固定，清空输入框可恢复平摊。</view>
+   <view class="fee-lines">
+    <view class="row fee-row {{item.target?'target':''}}" wx:for="{{editor.rows}}" wx:key="id">
+     <view class="grow label">{{item.name}}</view>
+     <view wx:if="{{item.manual}}" class="link undo-fee" data-id="{{item.id}}" bindtap="resetFee">恢复平摊</view>
+     <view wx:else class="auto-label">自动平摊</view>
+     <view class="row fee-field {{item.manual?'manual':''}}">
+      ¥<input class="fee-input" type="digit" maxlength="10" placeholder-style="color:#263c32" aria-label="{{item.name+'的分摊金额'}}" value="{{item.value}}" placeholder="{{item.amount}}" focus="{{item.target}}" data-id="{{item.id}}" bindinput="feeInput"/>
+     </view>
+    </view>
+   </view>
+   <view class="fee-status {{editor.error?'warn':''}}" aria-live="polite">{{editor.status}}<text wx:if="{{!editor.error}}"> · 待收 ¥{{editor.due}}</text></view>
+   <view class="row fee-actions"><view class="link" bindtap="resetFees">全部平摊</view><button disabled="{{!!editor.error}}" bindtap="applyFees">{{editor.isDraft?'应用到这顿饭':'保存调整'}}</button></view>
+  </view>
+ </view>
+</view>
+
