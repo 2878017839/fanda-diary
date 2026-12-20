@@ -1,0 +1,24 @@
+name: validate
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+jobs:
+  source-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Validate share site artifact
+        run: |
+          bash share-site/scripts/build.sh
+          node share-site/scripts/validate-artifact.mjs
+      - name: Check required source files
+        run: |
+          test -f "交付/饭搭账本.html"
+          test -f "scripts/同步源码.ps1"
+          test ! -e "交付/发布密钥.txt"
+          test ! -d "data"
