@@ -1,0 +1,813 @@
+<!doctype html><html lang="zh"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>饭搭账本 · 模拟体验</title>
+<style>
+:root{--u:min(.133333vw,.56px)}
+html{background:#dce5df}body{max-width:420px;margin:auto;min-height:100vh}
+view,input,button{display:block}
+block{display:contents}
+button,input{background:none;border:none;font:inherit;color:inherit;width:100%;box-sizing:border-box}
+button,[bindtap],picker{cursor:pointer}input:focus{outline:2px solid #39845f}
+header{display:flex;justify-content:space-between;align-items:center;padding:14px calc(var(--u) * 32) 6px;font-weight:bold}small{color:#695b42;font-weight:400;font-size:12px}
+label.diner{cursor:pointer}input.pick-mark{width:21px;height:21px;margin:0;padding:0;accent-color:#176246;cursor:pointer}
+.cost input::placeholder{color:#78632e}
+.cost input:focus{outline:none}
+.dock{max-width:420px;margin:auto;box-sizing:border-box}
+img{object-fit:contain}aside{position:fixed;top:30%;left:50%;transform:translateX(-50%);background:#19392e;color:white;padding:16px;border-radius:15px;z-index:10}
+body{background:#faf8f2;color:#202d26;font-family:system-ui,sans-serif}
+.page{padding:calc(var(--u) * 16) calc(var(--u) * 32) calc(calc(var(--u) * 220) + env(safe-area-inset-bottom));font-size:calc(var(--u) * 28);line-height:1.55;word-break:break-all;font-variant-numeric:tabular-nums}
+.row,.switch,.chips,.range,.tabs{display:flex;align-items:center}
+.row{justify-content:space-between;gap:calc(var(--u) * 20)}
+.link,.remove{padding:calc(var(--u) * 22) calc(var(--u) * 4);color:#22654d;font-weight:600;font-size:calc(var(--u) * 27)}
+.switch{padding:calc(var(--u) * 6);background:#edece5;border-radius:calc(var(--u) * 40)}
+.switch view{padding:calc(var(--u) * 15) calc(var(--u) * 26);border-radius:calc(var(--u) * 40);font-weight:600;font-size:calc(var(--u) * 26)}
+.on{background:#fff;box-shadow:0 calc(var(--u) * 2) calc(var(--u) * 6) #24251912}
+.hero{position:relative;background:#ffdf86;padding:calc(var(--u) * 26) calc(var(--u) * 36) calc(var(--u) * 34);border-radius:calc(var(--u) * 40);margin:calc(var(--u) * 20) 0 calc(var(--u) * 34);overflow:hidden}
+.range{font-size:calc(var(--u) * 26);font-weight:600;height:calc(var(--u) * 66);margin-bottom:calc(var(--u) * 20)}
+.range text{width:calc(var(--u) * 56);font-size:calc(var(--u) * 46);line-height:calc(var(--u) * 80)}
+.range text:last-child{text-align:center}
+.label{font-weight:600}
+.big{position:relative;font-weight:750;letter-spacing:-calc(var(--u) * 2);font-size:calc(var(--u) * 68);line-height:1.3;margin:calc(var(--u) * 6) 0 calc(var(--u) * 26)}
+.bowl{position:absolute;width:calc(var(--u) * 235);height:calc(var(--u) * 208);right:calc(var(--u) * 18);top:calc(var(--u) * 42)}
+.stats{padding-top:calc(var(--u) * 24);border-top:calc(var(--u) * 2) dashed #876d3055;font-size:calc(var(--u) * 24)}
+.stats view view{font-size:calc(var(--u) * 31);font-weight:700;margin-top:calc(var(--u) * 4)}
+.tabs{justify-content:flex-start;gap:calc(var(--u) * 34);color:#676e69;font-size:calc(var(--u) * 31);font-weight:600;margin-bottom:calc(var(--u) * 14);min-height:calc(var(--u) * 88)}
+.active{color:#183d30;box-shadow:inset 0 -calc(var(--u) * 8) #ffdf86}
+.right{margin-left:auto}
+.card,.empty{background:#fff;border-radius:calc(var(--u) * 30);padding:calc(var(--u) * 32);margin:calc(var(--u) * 18) 0;border:calc(var(--u) * 2) solid #eeeae0}
+.empty{text-align:center;padding:calc(var(--u) * 92) calc(var(--u) * 14);color:#626b65;font-size:calc(var(--u) * 26);border-style:dashed;background:transparent;border-color:#d9d8cf}
+.empty .title{margin-bottom:calc(var(--u) * 12);color:#253f35}
+.title,.number,.head{font-size:calc(var(--u) * 34);font-weight:650}
+.head{font-size:calc(var(--u) * 34);display:grid;grid-template-columns:1fr auto 1fr;gap:calc(var(--u) * 8)}
+.head picker{text-align:right}
+.head .link{font-size:calc(var(--u) * 26);padding:calc(var(--u) * 16) 0}
+.grow{flex:1;min-width:0}
+.hint,.green,.remove{font-size:calc(var(--u) * 25);color:#656e67;margin-top:calc(var(--u) * 8)}
+.green{color:#23634c;max-width:60%}
+.truncate{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.end{text-align:right;font-weight:600;max-width:46%}
+.date,.avatar{background:#f5f3e9;padding:calc(var(--u) * 14);border-radius:calc(var(--u) * 20);font-size:calc(var(--u) * 21);text-align:center}
+.date view,.avatar{font-size:calc(var(--u) * 36);font-weight:700}
+.avatar{width:calc(var(--u) * 56);border-radius:50%;background:#dcece3}
+.dock{position:fixed;left:0;bottom:0;right:0;padding:calc(var(--u) * 16) calc(var(--u) * 32) calc(calc(var(--u) * 24) + env(safe-area-inset-bottom));background:#faf8f2;z-index:3}
+button{width:100%!important;background:#174d3b;color:white;border-radius:calc(var(--u) * 56);line-height:calc(var(--u) * 100);font-size:calc(var(--u) * 33);font-weight:600;padding:0!important}
+button::after{border:none}
+input{height:calc(var(--u) * 92);font-size:calc(var(--u) * 34);border-bottom:calc(var(--u) * 2) solid #eeeae0;margin-bottom:calc(var(--u) * 24)}
+.split-hero{margin:calc(var(--u) * 10) 0 calc(var(--u) * 20);padding:calc(var(--u) * 26) calc(var(--u) * 32);border-radius:calc(var(--u) * 34)}
+.split-hero .bowl{width:calc(var(--u) * 176);height:calc(var(--u) * 152);right:calc(var(--u) * 26);top:calc(var(--u) * 6)}
+.split-hero .label{font-size:calc(var(--u) * 26)}
+.cost{width:calc(100% - calc(var(--u) * 186));box-sizing:border-box;gap:calc(var(--u) * 10);font-size:calc(var(--u) * 44);font-weight:700;margin:calc(var(--u) * 6) 0 calc(var(--u) * 20);padding:0 calc(var(--u) * 20);background:#fff6d999;border:calc(var(--u) * 2) solid #9a751942;border-radius:calc(var(--u) * 20)}
+.cost:focus-within{border-color:#1c603e}
+.cost input{flex:1;min-width:0;border:0;margin:0;height:calc(var(--u) * 80);line-height:calc(var(--u) * 80);font-weight:750;font-size:calc(var(--u) * 62)}
+.cost input.long-total{font-size:calc(var(--u) * 46)}
+.live-summary{align-items:flex-start;gap:calc(var(--u) * 8);padding-top:calc(var(--u) * 18)}
+.live-summary>view{flex:1}
+.live-summary>view:last-child{text-align:right}
+.live-summary>view:nth-child(2){text-align:center}
+.live-summary view view{margin:0;font-size:calc(var(--u) * 34)}
+.large-bill view view{font-size:calc(var(--u) * 27)}
+.people-card{padding:calc(var(--u) * 8) calc(var(--u) * 26) calc(var(--u) * 26)}
+.people-head{gap:calc(var(--u) * 18);margin-bottom:calc(var(--u) * 6)}
+.people-head .title{font-size:calc(var(--u) * 32)}
+.people-head .link{padding:calc(var(--u) * 20) calc(var(--u) * 4)}
+.count{font-size:calc(var(--u) * 24);color:#295b48;background:#e6f2eb;padding:calc(var(--u) * 5) calc(var(--u) * 15);border-radius:calc(var(--u) * 30)}
+.people-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:calc(var(--u) * 16)}
+.diner{display:flex;align-items:center;gap:calc(var(--u) * 12);box-sizing:border-box;min-height:calc(var(--u) * 114);border:calc(var(--u) * 2) solid #d7ded9;border-radius:calc(var(--u) * 20);padding:calc(var(--u) * 12) calc(var(--u) * 18);line-height:1.42}
+.diner-name{font-size:calc(var(--u) * 29);font-weight:600}
+.fee{font-size:calc(var(--u) * 26);color:#68726c}
+.selected{background:#edf7f0;color:#163c2f;border-color:#70ac8e}
+.selected .fee{color:#146343;font-weight:650}
+.pick-mark{flex:none;display:flex;align-items:center}
+.add-person{border-style:dashed;border-color:#8ca698;color:#22654d;font-weight:600;justify-content:center}
+.people-card .hint{margin-top:calc(var(--u) * 18)}
+.warn{color:#a13826}
+.bill-info{padding:calc(var(--u) * 22) calc(var(--u) * 30)}
+.bill-info .link{max-width:60%;padding:0}
+.bill-info input{height:calc(var(--u) * 76)}
+button[disabled]{opacity:.55}
+.chips{flex-wrap:wrap;gap:calc(var(--u) * 16);margin:calc(var(--u) * 24) 0 calc(var(--u) * 14)}
+.thumb,.upload{width:calc(var(--u) * 174);height:calc(var(--u) * 148);border-radius:calc(var(--u) * 20);display:block}
+.upload{padding:0;border:calc(var(--u) * 2) dashed #d6ddd7;text-align:center;line-height:calc(var(--u) * 148);font-size:calc(var(--u) * 24)}
+.error,.remove{color:#a13826;text-align:center;margin-bottom:calc(var(--u) * 10)}
+.line{border-top:calc(var(--u) * 2) solid #f0eee8;min-height:calc(var(--u) * 100);margin-top:calc(var(--u) * 14)}
+.link:active,.diner:active,button:active,.card[bindtap]:active{opacity:.8}
+.sheet-hero{margin:calc(var(--u) * 12) 0 calc(var(--u) * 20);padding:calc(var(--u) * 8) calc(var(--u) * 24) calc(var(--u) * 24);border-radius:calc(var(--u) * 30)}
+.sheet-hero .bowl{width:calc(var(--u) * 102);height:calc(var(--u) * 86);top:0;right:calc(var(--u) * 24)}
+.sheet-hero .range{height:calc(var(--u) * 72);margin-bottom:calc(var(--u) * 12)}
+.sheet-hero .stats{gap:calc(var(--u) * 8);padding-top:calc(var(--u) * 18)}
+.sheet-hero .stats view view{font-size:calc(var(--u) * 28)}
+.sheet-hero .period-due{color:#14513e}
+.sheet-intro,.sheet-help{font-size:calc(var(--u) * 25);color:#526157;margin:calc(var(--u) * 12) 0 calc(var(--u) * 20)}
+.scroll-tip{color:#22654d;flex:none;font-weight:600}
+.sheet-scroll{display:block;overflow:auto;max-height:68vh;box-sizing:border-box;width:100%;background:#fff;border:calc(var(--u) * 2) solid #e3e8e0;border-radius:calc(var(--u) * 24)}
+.sheet-head{position:sticky;top:0;z-index:2}
+.sheet-body{width:max-content;min-width:100%;font-size:calc(var(--u) * 27)}
+.sheet-row{display:flex;align-items:stretch;border-bottom:calc(var(--u) * 2) solid #edf0ed}
+.sheet-row:last-child{border-bottom:0}
+.row-key,.cell{box-sizing:border-box;padding:calc(var(--u) * 16) calc(var(--u) * 6);display:flex;flex-direction:column;justify-content:center}
+.row-key{position:sticky;left:0;z-index:1;background:#fff;padding:calc(var(--u) * 14) calc(var(--u) * 18);width:calc(var(--u) * 212);flex:none;border-right:calc(var(--u) * 2) solid #e6eae6}
+.cell{flex:1 0 calc(var(--u) * 146);min-width:calc(var(--u) * 146);align-items:center;text-align:center;line-height:1.35}
+.sheet-head,.sheet-head .row-key{background:#e8efe9;color:#354d40;font-weight:600}
+.sheet-head .cell{max-width:none}
+.shop-name{font-size:calc(var(--u) * 27);font-weight:650;width:100%}
+.meal-meta,.meal-cost{font-size:calc(var(--u) * 22);color:#56665d;line-height:1.4}
+.meal-cost text{font-size:calc(var(--u) * 20)}
+.fee-value{border-radius:calc(var(--u) * 14);font-weight:600;padding:calc(var(--u) * 12) calc(var(--u) * 6);min-width:calc(var(--u) * 104);box-sizing:border-box}
+.editable .fee-value{color:#17553b;background:#ecf6f0;border:calc(var(--u) * 2) solid #cee6d6}
+.pinned .fee-value{background:#fff0c4;border:calc(var(--u) * 2) solid #e9c665;color:#784500}
+.absent,.read{color:#68726c}
+.fee-cell:active{background:#edf6ef}
+.cell-badge{font-size:calc(var(--u) * 21);color:#765120;margin-top:calc(var(--u) * 4)}
+.read .cell-badge{color:#526157}
+.total-row,.total-row .row-key{background:#f7f8f5;font-weight:650}
+.due-row,.due-row .row-key{background:#e4f2e9;color:#174d3b;font-weight:650}
+.copy-list{text-align:right}
+.customize{margin:calc(var(--u) * 18) 0 -calc(var(--u) * 16);border-top:calc(var(--u) * 2) solid #ebeee9;font-size:calc(var(--u) * 25);color:#536359}
+.fee-overlay{position:fixed;z-index:10;left:0;top:0;right:0;bottom:0;background:rgba(24,40,33,.42);display:flex;align-items:center;justify-content:center}
+.fee-panel{width:calc(var(--u) * 690);box-sizing:border-box;background:white;padding:calc(var(--u) * 14) calc(var(--u) * 30) calc(var(--u) * 30);border-radius:calc(var(--u) * 36);max-height:94vh;overflow-y:auto}
+.meal-summary{background:#fff1c9;padding:calc(var(--u) * 16) calc(var(--u) * 24);border-radius:calc(var(--u) * 20);margin:calc(var(--u) * 8) 0 calc(var(--u) * 18)}
+.meal-summary .hint{margin:0}
+.fee-lines{margin:calc(var(--u) * 16) 0;max-height:42vh;overflow-y:auto;overscroll-behavior:contain}
+.fee-row{min-height:calc(var(--u) * 102);gap:calc(var(--u) * 12);border-bottom:calc(var(--u) * 2) solid #ebeee9}
+.fee-field{width:calc(var(--u) * 222);flex:none;gap:calc(var(--u) * 8);box-sizing:border-box;padding:0 calc(var(--u) * 14);border:calc(var(--u) * 2) solid #cfdad2;border-radius:calc(var(--u) * 16);background:#f8faf8}
+.fee-field input{height:calc(var(--u) * 75);margin:0;min-width:0;flex:1;text-align:right;border:0;font-size:calc(var(--u) * 30);font-weight:650}
+.fee-field.manual{background:#fff6db;border-color:#edcb75}
+.fee-field:focus-within,.target .fee-field{border-color:#297454}
+.auto-label,.undo-fee{font-size:calc(var(--u) * 25)}
+.auto-label{color:#657168}
+.fee-status{font-size:calc(var(--u) * 26);text-align:center;padding:calc(var(--u) * 14) 0 calc(var(--u) * 26)}
+.fee-actions .link{flex:none;padding:calc(var(--u) * 16) calc(var(--u) * 18)}
+.fee-actions button{flex:1;line-height:calc(var(--u) * 88);font-size:calc(var(--u) * 31)}
+
+body:has(.fee-overlay){overflow:hidden}
+.fee-panel{max-width:94vw}
+.fee-field input::placeholder{color:#263c32;opacity:1}
+.fee-field input:focus{outline:none}
+.fee-field:focus-within{box-shadow:0 0 0 2px #5a917828}
+.target .fee-field:not(:focus-within){border-color:#cfdad2}
+.editable:hover .fee-value,.pinned:hover .fee-value{border-color:#19774e}
+.sheet-scroll{overscroll-behavior-x:contain}
+@media(min-width:760px){
+ body:has(.sheet-scroll){max-width:980px}
+ body:has(.sheet-scroll) .page{position:relative;padding-bottom:25px}
+ body:has(.sheet-scroll) .page>block:first-child>.row:first-child{padding-right:236px}
+ body:has(.sheet-scroll) .dock{position:absolute;left:auto;right:18px;top:8px;bottom:auto;width:209px;padding:0}
+ body:has(.sheet-scroll) .dock button{line-height:47px;font-size:16px}
+ .sheet-hero{display:flex;align-items:center;gap:16px;padding:20px 24px}
+ .sheet-hero .bowl{position:static;order:-1;flex:none;width:67px;height:58px}
+ .sheet-hero .range{margin:0;flex:none}
+ .sheet-hero .stats{border:0;border-left:1px dashed #81662670;padding:0 0 0 24px;flex:1}
+ .sheet-hero .stats view view{font-size:20px}
+ .tabs{margin-bottom:0}
+ .sheet-intro{margin:1px 0 14px}
+ .sheet-body .row-key{width:200px;padding:11px 16px;display:grid;grid-template-columns:1fr auto;align-content:center}
+ .meal-row .row-key .shop-name{grid-column:1 / 3}
+ .meal-cost{text-align:right}
+ .meal-meta,.meal-cost{font-size:12px}
+ .sheet-body .cell{padding:9px 5px}
+ .cell-badge{font-size:12px;margin:0}
+ .sheet-body .fee-value{min-width:76px;padding:7px 10px}
+ .scroll-tip{display:none}
+}
+</style><header>饭搭账本<small>示例数据 · 刷新后重置</small></header><main></main><template><view class="page">
+ <block wx:if="{{screen==='home'}}">
+  <view class="row"><view class="switch"><view wx:for="{{['本周','本月','全部']}}" wx:key="*this" data-mode="{{index===0?'week':index===1?'month':'all'}}" class="{{(index===0?mode==='week':index===1?mode==='month':mode==='all')?'on':''}}" bindtap="periodTap">{{offset && index===0 && mode==='week'?'按周':offset && index===1 && mode==='month'?'按月':item}}</view></view><view class="link" bindtap="settings">饭搭子 · 设置</view></view>
+  <view class="hero {{tab==='sheet'?'sheet-hero':''}}">
+   <view class="range"><text wx:if="{{mode!=='all'}}" data-step="-1" bindtap="move">‹</text>{{heading}}<text wx:if="{{offset}}" data-step="1" bindtap="move">›</text></view>
+   <wx-image wx:if="{{result.due.length<10}}" class="bowl" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMjAgMTkwIj4KPGVsbGlwc2UgY3g9IjExMSIgY3k9IjE2OCIgcng9Ijg0IiByeT0iOSIgZmlsbD0iI2VhYzE2MyIvPgo8ZyBzdHJva2U9IiMyMTM4MmUiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KPHBhdGggZD0iTTE2IDEwMFE5NyA3NCAxOTggMTAwTDEzMSAxNTVIODJaIiBmaWxsPSIjZmZmOWViIi8+CjxwYXRoIGQ9Ik0zMiAxMDFRMjYgNjYgNTQgNzRRNTIgNDkgODQgNjhMMTEwIDEwOE0xNDQgMTAzUTE0MiA2NiAxNjIgNzdRMTkxIDUzIDE4NSAxMDQiIGZpbGw9IiM2NGE1N2IiLz4KPHBhdGggZD0iTTc0IDk4UTQ4IDg0IDc3IDY0UTc2IDM4IDEwNiA0N1ExMzkgNDAgMTQ1IDc4TDE1NCAxMDIiIGZpbGw9IiNmZmY5ZWIiLz4KPGNpcmNsZSBjeD0iMTA3IiBjeT0iNzEiIHI9IjE2IiBmaWxsPSIjZjY5NjM5Ii8+CjxwYXRoIGQ9Ik03MSAxMTBRNzAgODcgMTA1IDkwUTE0NCA5NiAxMzggMzZNOTEgMTEwUTgxIDk4IDEwOCA5OVExNTMgMTAyIDE0NyAzN00xMTkgMTA2UTE2MyA5NSAxNTYgMzYiIGZpbGw9Im5vbmUiLz4KPHBhdGggZD0iTTEyMiA0MkwyMDUgMTNNMTIwIDMzTDE5NiA0IiBzdHJva2Utd2lkdGg9IjYiLz4KPHBhdGggZD0iTTgxIDE1MlYxNjZIMTM5VjE1MiIgZmlsbD0iI2ZmZjllYiIvPgo8cGF0aCBkPSJNMTYgMTAwUTI0IDE2MiAxMTAgMTYxUTE4NCAxNjIgMTk4IDEwMFExMTcgMTE2IDE2IDEwMFoiIGZpbGw9IiNmZmY5ZWIiLz4KPHBhdGggZD0iTTI0IDEyMFExMDMgMTM4IDE5MCAxMjAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2RiNjIzZCIgc3Ryb2tlLXdpZHRoPSI2Ii8+CjxwYXRoIGQ9Ik04NyAxMzZ2M00xMjkgMTM2djNNMTAwIDE0MFExMDggMTQ5IDExNiAxNDBNNDcgNTJRMzMgNDQgNDQgMzBNNjUgNDBRNTUgMzQgNjYgMTkiIGZpbGw9Im5vbmUiLz4KPC9nPjwvc3ZnPgo=" mode="aspectFit"></wx-image>
+   <block wx:if="{{tab!=='sheet'}}"><view class="label">还待收回</view><view class="big">¥ {{result.due}}</view></block>
+   <view class="row stats"><view>垫付合计<view>¥{{result.amount}}</view></view><view>我的分摊<view>¥{{result.mine}}</view></view><view>已经收回<view>¥{{result.received}}</view></view><view wx:if="{{tab==='sheet'}}">待收回<view class="period-due">¥{{result.due}}</view></view></view>
+  </view>
+  <view class="row tabs">
+   <view class="{{tab==='sheet'?'active':''}}" bindtap="tab" data-tab="sheet">分摊总表</view>
+   <view class="{{tab==='bills'?'active':''}}" bindtap="tab" data-tab="bills">聚餐记录 {{result.meals.length}}</view>
+   <view class="{{tab==='people'?'active':''}}" bindtap="tab" data-tab="people">按人结算</view>
+  </view>
+  <view wx:if="{{!result.meals.length}}" class="empty"><view class="title">{{offset?'这段时间没有聚餐':'这段时间还没记账'}}</view>记下饭店和金额，选好饭搭子就能平摊。</view>
+  <block wx:elif="{{tab==='sheet'}}">
+   <view class="row sheet-intro">点金额单独调整，其余人平摊余额。<text wx:if="{{result.columns.length>3}}" class="scroll-tip">左滑看更多 ›</text></view>
+   <scroll-view class="sheet-scroll" scroll-x="{{true}}" scroll-y="{{true}}">
+    <view class="sheet-body">
+     <view class="sheet-row sheet-head">
+      <view class="row-key">餐次 / 元</view>
+      <view class="cell" wx:for="{{result.columns}}" wx:key="id">{{item.name}}</view>
+     </view>
+     <view class="sheet-row meal-row" wx:for="{{result.meals}}" wx:key="id">
+      <view class="row-key" data-id="{{item.id}}" bindtap="showMeal">
+       <view class="shop-name truncate">{{item.shop}}</view>
+       <view class="meal-meta">{{item.month}}-{{item.short}}</view>
+       <view class="meal-cost">¥{{item.amount}}<text wx:if="{{item.locked}}">{{item.due==='0.00'?' · 已收齐':' · 部分已收'}}</text></view>
+      </view>
+      <block wx:for="{{item.cells}}" wx:key="id">
+       <view class="cell absent" wx:if="{{!item.amount}}">—</view>
+       <view wx:else class="cell fee-cell {{item.locked?'read':item.manual?'pinned':'editable'}}" data-id="{{item.id}}" data-mid="{{item.mid}}" bindtap="openFees">
+        <view class="fee-value">{{item.amount}}</view>
+        <view class="cell-badge" wx:if="{{item.paid||item.manual}}">{{item.paid?'已收':'指定'}}</view>
+       </view>
+      </block>
+     </view>
+     <view class="sheet-row total-row"><view class="row-key">分摊合计</view><view class="cell" wx:for="{{result.columns}}" wx:key="id">{{item.amount}}</view></view>
+     <view class="sheet-row due-row"><view class="row-key">待收回</view><view class="cell" wx:for="{{result.columns}}" wx:key="id">{{item.id?item.balance:'本人'}}</view></view>
+    </view>
+   </scroll-view>
+   <view class="hint sheet-help">点饭店看详情。已收款的餐次需先撤销收款再调整。</view>
+  </block>
+  <block wx:elif="{{tab==='bills'}}">
+   <view class="card row" wx:for="{{result.meals}}" wx:key="id" bindtap="showMeal" data-id="{{item.id}}">
+    <view class="date"><view>{{item.short}}</view>{{item.month}}</view>
+    <view class="grow"><view class="title">{{item.shop}}</view><view class="hint truncate">{{item.ids.length}} 人 · {{item.names}}</view><view class="green" wx:if="{{item.pics.length}}">{{item.pics.length}} 张凭证</view></view>
+    <view class="end"><view class="number">¥{{item.amount}}</view><view class="hint">{{item.due==='0.00'?'已结清':'待收 ¥'+item.due}}</view></view>
+   </view>
+  </block>
+  <block wx:else>
+   <view wx:if="{{result.due!=='0.00'}}" class="link copy-list" bindtap="copy">复制待收名单</view>
+   <view class="row card" wx:for="{{result.people}}" wx:key="id" bindtap="showPerson" data-id="{{item.id}}">
+    <view class="avatar">{{item.initial}}</view><view class="grow"><view class="title">{{item.name}}</view><view class="hint">{{item.lines.length}} 顿 · 分摊 ¥{{item.amount}}</view></view>
+    <view class="end">{{!item.id?'本人':item.due?'待收 ¥'+item.balance:'已结清'}}  ›</view>
+   </view>
+  </block>
+  <view class="dock"><button bindtap="newMeal">＋ 记一顿 · 勾选参与人</button></view>
+ </block>
+ <block wx:elif="{{screen==='form'}}">
+  <view class="row head">
+   <view class="link" bindtap="cancel">{{draft.id?'‹ 取消':'‹ 分摊总表'}}</view>
+   <view>{{draft.id?'修改聚餐':'记一顿'}}</view>
+   <picker mode="date" end="{{today}}" value="{{draft.date}}" bindchange="input" data-key="date"><view class="link">{{draft.date}} ▾</view></picker>
+  </view>
+  <view class="hero split-hero">
+   <wx-image class="bowl" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMjAgMTkwIj4KPGVsbGlwc2UgY3g9IjExMSIgY3k9IjE2OCIgcng9Ijg0IiByeT0iOSIgZmlsbD0iI2VhYzE2MyIvPgo8ZyBzdHJva2U9IiMyMTM4MmUiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KPHBhdGggZD0iTTE2IDEwMFE5NyA3NCAxOTggMTAwTDEzMSAxNTVIODJaIiBmaWxsPSIjZmZmOWViIi8+CjxwYXRoIGQ9Ik0zMiAxMDFRMjYgNjYgNTQgNzRRNTIgNDkgODQgNjhMMTEwIDEwOE0xNDQgMTAzUTE0MiA2NiAxNjIgNzdRMTkxIDUzIDE4NSAxMDQiIGZpbGw9IiM2NGE1N2IiLz4KPHBhdGggZD0iTTc0IDk4UTQ4IDg0IDc3IDY0UTc2IDM4IDEwNiA0N1ExMzkgNDAgMTQ1IDc4TDE1NCAxMDIiIGZpbGw9IiNmZmY5ZWIiLz4KPGNpcmNsZSBjeD0iMTA3IiBjeT0iNzEiIHI9IjE2IiBmaWxsPSIjZjY5NjM5Ii8+CjxwYXRoIGQ9Ik03MSAxMTBRNzAgODcgMTA1IDkwUTE0NCA5NiAxMzggMzZNOTEgMTEwUTgxIDk4IDEwOCA5OVExNTMgMTAyIDE0NyAzN00xMTkgMTA2UTE2MyA5NSAxNTYgMzYiIGZpbGw9Im5vbmUiLz4KPHBhdGggZD0iTTEyMiA0MkwyMDUgMTNNMTIwIDMzTDE5NiA0IiBzdHJva2Utd2lkdGg9IjYiLz4KPHBhdGggZD0iTTgxIDE1MlYxNjZIMTM5VjE1MiIgZmlsbD0iI2ZmZjllYiIvPgo8cGF0aCBkPSJNMTYgMTAwUTI0IDE2MiAxMTAgMTYxUTE4NCAxNjIgMTk4IDEwMFExMTcgMTE2IDE2IDEwMFoiIGZpbGw9IiNmZmY5ZWIiLz4KPHBhdGggZD0iTTI0IDEyMFExMDMgMTM4IDE5MCAxMjAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2RiNjIzZCIgc3Ryb2tlLXdpZHRoPSI2Ii8+CjxwYXRoIGQ9Ik04NyAxMzZ2M00xMjkgMTM2djNNMTAwIDE0MFExMDggMTQ5IDExNiAxNDBNNDcgNTJRMzMgNDQgNDQgMzBNNjUgNDBRNTUgMzQgNjYgMTkiIGZpbGw9Im5vbmUiLz4KPC9nPjwvc3ZnPgo=" mode="aspectFit"></wx-image>
+   <label for="money" class="label">本次消费（元）</label>
+   <view class="row cost">¥<input id="money" type="digit" class="{{draft.money.length>8?'long-total':''}}" aria-label="本次消费金额" placeholder="0.00" placeholder-style="color:#78632e" value="{{draft.money}}" bindinput="input" data-key="money" maxlength="10"/></view>
+   <view class="row stats live-summary {{draft.money.length>8?'large-bill':''}}" aria-live="polite">
+    <view>{{summary.adjusted?'人均消费':summary.remainder?'人均（约）':'每人分摊'}}<view class="average">{{summary.average?'¥'+summary.average:'—'}}</view></view>
+    <view>我的分摊<view class="mine">{{summary.mine?'¥'+summary.mine:'—'}}</view></view>
+    <view>待收回<view class="due">{{summary.due?'¥'+summary.due:'—'}}</view></view>
+   </view>
+  </view>
+  <view class="card people-card">
+   <view class="row people-head">
+    <view class="title">勾选参与人</view><view class="count">已选 {{draft.ids.length}} 人</view>
+    <view class="link right" bindtap="selectAll">全选</view>
+    <view class="link" bindtap="clearPeople">清空</view>
+   </view>
+   <checkbox-group class="people-grid" bindchange="changePeople">
+    <label wx:for="{{roster}}" wx:key="id" class="diner {{item.selected?'selected':''}}">
+     <checkbox class="pick-mark" value="{{''+item.id}}" checked="{{item.selected}}" color="#176246" aria-label="{{item.name}}"></checkbox>
+     <view class="grow">
+      <view class="diner-name">{{item.name}}</view>
+      <view class="fee">{{item.selected?(item.fee?'¥'+item.fee:'已参与'):'未参与'}}{{item.manual?' · 指定':''}}</view>
+     </view>
+    </label>
+    <view class="diner add-person" bindtap="add">＋ 添加人员</view>
+   </checkbox-group>
+   <view wx:if="{{summary.warning}}" class="hint warn">{{summary.warning}}</view>
+   <view wx:elif="{{roster.length===1}}" class="hint">点「添加人员」输入姓名，新成员会自动勾选。</view>
+   <view wx:elif="{{summary.remainder}}" class="hint">余下 {{summary.remainder}} 分由参与平摊的人按勾选顺序各分 1 分。</view>
+   <view wx:if="{{summary.canAdjust}}" class="row customize" bindtap="openFees">
+    <view>{{summary.adjusted?'已指定个人金额':'默认平摊'}}</view><view class="link">调整个人分摊 ›</view>
+   </view>
+  </view>
+  <view class="card bill-info">
+   <view class="row"><label for="shop" class="label">饭店名称</label><view wx:if="{{lastShop}}" class="link truncate" bindtap="repeat">上次 · {{lastShop}}</view></view>
+   <wx-input id="shop" aria-label="饭店名称" placeholder="在哪儿吃的？" value="{{draft.shop}}" bindinput="input" data-key="shop" maxlength="36"></wx-input>
+   <view>发票或小票 <text class="hint">选填 · 最多 3 张</text></view>
+   <view class="chips"><view wx:for="{{draft.pics}}" wx:key="*this"><wx-image class="thumb" mode="aspectFill" src="{{item}}" data-src="{{item}}" bindtap="preview"></wx-image><view class="remove" bindtap="removePic" data-index="{{index}}">移除</view></view><view class="upload" wx:if="{{draft.pics.length<3}}" bindtap="choose">＋ 拍照 / 相册</view></view>
+   <wx-input placeholder="备注（选填）" value="{{draft.note}}" data-key="note" bindinput="input" maxlength="100"></wx-input>
+  </view>
+  <view class="dock"><view class="error" wx:if="{{error}}">{{error}}</view><button bindtap="save" disabled="{{!draft.ids.length}}">{{draft.id?'保存修改':'保存这顿饭'}}</button></view>
+ </block>
+ <block wx:elif="{{screen==='detail' && meal}}">
+  <view class="row"><view class="link" bindtap="back">‹ 返回</view><view class="link" bindtap="edit">调整参与人和金额</view></view>
+  <view class="card"><view class="title">{{meal.date}} · {{meal.shop}}</view><view class="big">¥ {{meal.amount}}</view><view class="hint">{{meal.ids.length}} 人参与 · 待收 ¥{{meal.due}}</view><view>{{meal.note}}</view>
+   <view class="chips"><wx-image wx:for="{{photos}}" wx:key="*this" class="thumb" src="{{item}}" mode="aspectFill" bindtap="preview" data-src="{{item}}"></wx-image></view>
+   <view wx:if="{{meal.locked}}" class="hint">修改分摊前，请先撤销本餐已记录的收款。</view>
+   <view wx:else class="link" data-mid="{{meal.id}}" bindtap="openFees">调整个人分摊 ›</view>
+   <view class="line row" wx:for="{{meal.shares}}" wx:key="id"><view class="grow">{{item.name}} · ¥{{item.amount}}{{item.manual?' · 指定':''}}<view class="hint" wx:if="{{item.paid}}">{{item.paid}} 已收</view></view><view wx:if="{{item.id && item.fee}}" class="link" bindtap="pay" data-id="{{item.id}}" data-mid="{{meal.id}}">{{item.paid?'撤销收款':'标记已收'}}</view><text wx:elif="{{item.id}}" class="hint">免付</text></view>
+  </view>
+  <view class="remove" bindtap="erase">删除记录</view>
+ </block>
+ <block wx:elif="{{screen==='person' && person}}">
+  <view class="row"><view class="link" bindtap="home">‹ 账本</view><view class="link" bindtap="copy">复制个人明细</view></view>
+  <view class="hero"><view>{{person.name}} · {{heading}}</view><view class="big">¥ {{person.balance}}</view>待收 / 共 {{person.lines.length}} 顿，分摊 ¥{{person.amount}}</view>
+  <view class="card row" wx:for="{{person.lines}}" wx:key="id" data-id="{{item.id}}" bindtap="showMeal"><view class="grow">{{item.shop}}<view class="hint">{{item.date}} · {{item.count}} 人{{item.manual?' · 指定金额':''}}</view></view><view class="end">¥{{item.fee}}<view class="hint">{{!person.id?'本人':item.fee==='0.00'?'免付':item.paid?item.paid+' 已收':'待收'}} ›</view></view></view>
+  <view class="dock" wx:if="{{person.due}}"><button bindtap="pay" data-id="{{person.id}}">确认已收 ¥{{person.balance}}</button></view>
+ </block>
+ <block wx:elif="{{screen==='members'}}">
+  <view class="row"><view class="link" bindtap="home">‹ 账本</view><view class="link" bindtap="add">＋ 添加饭搭子</view></view>
+  <view class="card"><view class="title">常用饭搭子</view><view class="hint">修改称呼会同步历史账单。隐藏只影响新聚餐。</view>
+   <view class="row line" wx:for="{{members}}" wx:key="id"><view class="grow">{{item.name}}</view><block wx:if="{{item.id}}"><view class="link" data-id="{{item.id}}" bindtap="add">改名</view><view class="link" data-id="{{item.id}}" bindtap="hide">{{item.hidden?'恢复':'隐藏'}}</view></block><text wx:else>垫付人</text></view>
+  </view>
+  <view class="card"><view class="title">本机账本</view><view class="hint">账目与图片仅保存在当前微信设备。换手机、清除数据或删除小程序前，请先备份。恢复仅限空账本。</view>
+   <view class="row"><view class="link" bindtap="exportBook">导出备份</view><view class="link" bindtap="importBook">恢复备份</view></view></view>
+ </block>
+ <view wx:else>账本读取异常，请保留本机数据，暂勿清理微信。</view>
+ <view wx:if="{{editor}}" class="fee-overlay">
+  <view class="fee-panel">
+   <view class="row"><view class="title">调整个人分摊</view><view class="link" bindtap="closeFees">取消</view></view>
+   <view class="row meal-summary"><view class="grow"><view class="label">{{editor.shop}}</view><view class="hint">{{editor.date}} · {{editor.rows.length}} 人</view></view><view class="number">¥{{editor.amount}}</view></view>
+   <view class="hint">输入金额即可固定，清空输入框可恢复平摊。</view>
+   <view class="fee-lines">
+    <view class="row fee-row {{item.target?'target':''}}" wx:for="{{editor.rows}}" wx:key="id">
+     <view class="grow label">{{item.name}}</view>
+     <view wx:if="{{item.manual}}" class="link undo-fee" data-id="{{item.id}}" bindtap="resetFee">恢复平摊</view>
+     <view wx:else class="auto-label">自动平摊</view>
+     <view class="row fee-field {{item.manual?'manual':''}}">
+      ¥<wx-input class="fee-input" type="digit" maxlength="10" placeholder-style="color:#263c32" aria-label="{{item.name+'的分摊金额'}}" value="{{item.value}}" placeholder="{{item.amount}}" focus="{{item.target}}" data-id="{{item.id}}" bindinput="feeInput"></wx-input>
+     </view>
+    </view>
+   </view>
+   <view class="fee-status {{editor.error?'warn':''}}" aria-live="polite">{{editor.status}}<text wx:if="{{!editor.error}}"> · 待收 ¥{{editor.due}}</text></view>
+   <view class="row fee-actions"><view class="link" bindtap="resetFees">全部平摊</view><button disabled="{{!!editor.error}}" bindtap="applyFees">{{editor.isDraft?'应用到这顿饭':'保存调整'}}</button></view>
+  </view>
+ </view>
+</view>
+</template><script>
+const modules={},require=p=>modules[p.split('/').pop()]
+let app,options,book,files={},timer,typing=false
+function Component(o){options=o}
+function notify(title){document.querySelector('aside')?.remove();let el=document.createElement('aside');el.textContent=title;document.body.append(el);clearTimeout(timer);timer=setTimeout(()=>el.remove(),1800)}
+const wx={env:{USER_DATA_PATH:'local'},getStorageSync:()=>book,setStorageSync:(k,b)=>book=b,
+pageScrollTo:()=>{document.querySelector('aside')?.remove();scrollTo(0,0)},showToast:o=>notify(o.title),showModal:o=>{
+ let content=o.editable?prompt(o.title,o.content):null
+ o.success?.({confirm:o.editable?content!==null:confirm(o.title+' '+o.content),content})
+},setClipboardData:o=>prompt('复制对账内容',o.data),chooseMedia:o=>{
+ let f=document.createElement('input');f.type='file';f.multiple=true;f.accept='image/*';f.onchange=()=>o.success({tempFiles:Array.from(f.files).slice(0,o.count).map(file=>({tempFilePath:URL.createObjectURL(file)}))});f.click()
+},previewImage:o=>window.open(files[o.current]||o.current),getFileSystemManager:()=>({copyFileSync:(src,key)=>files[key]=src,unlinkSync:key=>delete files[key]})}
+modules['book']=(()=>{let module={};function period(day,mode,offset=0){
+ const d=new Date(day+'T12:00:00Z')
+ const iso=()=>d.toISOString().slice(0,10)
+ if(mode==='week') d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7+7*offset)
+ else d.setUTCMonth(d.getUTCMonth()+offset,1)
+ const from=iso()
+ if(mode==='week') d.setUTCDate(d.getUTCDate()+6)
+ else d.setUTCMonth(d.getUTCMonth()+1,0)
+ return [from,iso()]
+}
+function cents(value){
+ const s=String(value).trim()
+ if(!/^\d{1,7}(\.\d{0,2})?$/.test(s))return NaN
+ return Math.round(Number(s)*100)
+}
+module.exports={period,cents}
+;return module.exports})();
+modules['calc']=(()=>{let module={};const {period,cents}=require('./book')
+const cash=n=>(n/100).toFixed(2)
+const sum=(rows,key)=>rows.reduce((v,r)=>v+r[key],0)
+function split(total,ids){
+ // Allocate leftover cents in selection order.
+ return ids.map((id,i)=>({id,fee:Math.floor(total/ids.length)+(i<total%ids.length?1:0)}))
+}
+// A saved override is an amount in cents for this meal only. Old meals have
+// no overrides. Split only the remaining cents in original selection order.
+function allocate(total,ids,fixed={}){
+ if(!ids.length)return {error:'请至少勾选一位参与人'}
+ if(!Number.isSafeInteger(total)||total<=0)return {error:'请输入大于零的金额，最多两位小数'}
+ if(total<ids.length)return {error:'金额太小，无法按人数分摊'}
+ if(!fixed||typeof fixed!=='object'||Array.isArray(fixed))return {error:'指定金额格式有误'}
+ let rest=total
+ for(const [key,fee] of Object.entries(fixed)){
+  if(String(Number(key))!==key||!ids.includes(Number(key)))return {error:'本次参与人已变更'}
+  if(!Number.isSafeInteger(fee)||fee<0)return {error:'金额不能为负，最多两位小数'}
+  rest-=fee
+ }
+ if(rest<0)return {error:'超出本餐总额 ¥'+cash(-rest)+'，请调低指定金额'}
+ const automatic=ids.filter(id=>fixed[id]===undefined)
+ if(!automatic.length&&rest)return {error:'还有 ¥'+cash(rest)+' 未分配，请修改金额或恢复一人平摊'}
+ const even=new Map(split(rest,automatic).map(s=>[s.id,s.fee]))
+ const shares=ids.map(id=>({
+  id,manual:!even.has(id),fee:even.has(id)?even.get(id):fixed[id]
+ }))
+ return {shares,rest,auto:automatic.length,remainder:automatic.length?rest%automatic.length:0,error:''}
+}
+// Share the same integer-cent split as saved meals. Never display a stale
+// amount while the total is incomplete or no diners are selected.
+function previewSplit(people,{money,ids,fixed}){
+ const total=cents(money)
+ const plan=allocate(total,ids,fixed)
+ const {error}=plan
+ const shares=new Map((plan.shares||[]).map(s=>[s.id,s.fee]))
+ const selected=new Set(ids)
+ const roster=people.map(p=>({
+  ...p,selected:selected.has(p.id),manual:!!fixed&&fixed[p.id]!==undefined,
+  fee:shares.has(p.id)?cash(shares.get(p.id)):''
+ }))
+ const mine=shares.get(0)||0
+ const summary={
+  error,warning:!ids.length||money?error:'',
+  adjusted:!!fixed&&Object.keys(fixed).length>0,canAdjust:ids.length>0&&total>=ids.length,
+  remainder:plan.remainder||0,
+  average:error?'':cash(Math.round(total/ids.length)),
+  mine:error?'':cash(mine),due:error?'':cash(total-mine)
+ }
+ return {roster,summary}
+}
+function report(book,start,end){
+ const people=book.people.map(p=>({...p,total:0,due:0,lines:[]}))
+ const byId=new Map(people.map(p=>[p.id,p]))
+ const meals=book.meals.filter(m=>m.date>=start&&m.date<=end)
+ .sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id).map(m=>{
+   const shares=allocate(m.total,m.ids,m.fixed).shares.map(s=>{
+     const p=byId.get(s.id)
+     const paid=m.paid[s.id]||''
+     const debt=s.id!==0&&!paid?s.fee:0
+     p.total+=s.fee
+     p.due+=debt
+     p.lines.push({id:m.id,date:m.date,shop:m.shop,fee:cash(s.fee),manual:s.manual,paid,amount:cash(m.total),count:m.ids.length})
+     return {...s,name:p.name,paid,debt,amount:cash(s.fee)}
+   })
+   return {...m,locked:Object.keys(m.paid).length>0,short:m.date.slice(8),month:m.date.slice(0,7),shares,names:shares.map(x=>x.name).join('、'),amount:cash(m.total),due:cash(sum(shares,'debt'))}
+ })
+ // Keep columns in roster order even when changing a share changes the debt ranking.
+ const columns=people.filter(p=>p.lines.length).map(p=>({
+  id:p.id,name:p.name,amount:cash(p.total),balance:cash(p.due),count:p.lines.length
+ }))
+ for(const m of meals){
+  const byPerson=new Map(m.shares.map(s=>[s.id,s]))
+  m.cells=columns.map(p=>{
+   const s=byPerson.get(p.id)
+   return {id:p.id,mid:m.id,name:p.name,amount:s?s.amount:'',manual:!!(s&&s.manual),paid:!!(s&&s.paid),locked:m.locked}
+  })
+ }
+ const total=sum(meals,'total'),due=sum(people,'due'),mine=people.find(p=>p.id===0).total
+ return {meals,columns,amount:cash(total),mine:cash(mine),received:cash(total-mine-due),due:cash(due),
+ people:people.filter(p=>p.lines.length).sort((a,b)=>b.due-a.due).map(p=>({...p,initial:p.name.slice(0,1),amount:cash(p.total),balance:cash(p.due)}))}
+}
+module.exports={split,allocate,previewSplit,report,cents,cash,period}
+
+;return module.exports})();
+modules['store']=(()=>{let module={};const {allocate}=require('./calc')
+const key='meal-book-v1'
+const fresh=()=>({version:1,people:[{id:0,name:'我'}],meals:[]})
+const file=name=>wx.env.USER_DATA_PATH+'/'+name
+const fs=()=>wx.getFileSystemManager()
+function check(b){
+ const ids=new Set(b.people.map(p=>p.id))
+ if(b.version!==1||!ids.has(0)||ids.size!==b.people.length||!b.people.every(p=>Number.isSafeInteger(p.id)&&p.id>=0&&typeof p.name==='string'&&p.name.trim()&&p.name.length<=12))throw Error('人员信息异常')
+ if(new Set(b.meals.map(m=>m.id)).size!==b.meals.length)throw Error('记录重复')
+ for(const m of b.meals){
+  const plan=allocate(m.total,m.ids,m.fixed)
+  if(plan.error||plan.shares.some(s=>!s.fee&&m.paid[s.id]))throw Error('分摊金额异常')
+  if(!Number.isSafeInteger(m.id)||!/^\d{4}-\d\d-\d\d$/.test(m.date)||typeof m.shop!=='string'||!m.shop.trim()||typeof m.note!=='string'||!Number.isInteger(m.total)||m.total<m.ids.length||m.total>999999999||!Array.isArray(m.ids)||!m.ids.length||new Set(m.ids).size!==m.ids.length||!m.ids.every(i=>ids.has(i))||!Array.isArray(m.pics)||!m.pics.every(n=>/^meal-\d+-\d+\.jpg$/.test(n))||!m.paid||!Object.keys(m.paid).every(i=>+i&&m.ids.includes(+i)&&typeof m.paid[i]==='string'))throw Error('账目异常')
+ }
+ return b
+}
+function load(){return check(wx.getStorageSync(key)||fresh())}
+function write(b){wx.setStorageSync(key,check(b))}
+function clean(names){for(const n of names){try{fs().unlinkSync(file(n))}catch(e){console.warn(e)}}}
+function backup(b){
+ const images={}
+ for(const m of b.meals)for(const n of m.pics)images[n]=fs().readFileSync(file(n),'base64')
+ const path=file('饭搭备份.json')
+ fs().writeFileSync(path,JSON.stringify({book:b,images}),'utf8')
+ const done=()=>{try{fs().unlinkSync(path)}catch(e){}}
+ try{wx.shareFileMessage({filePath:path,complete:done,fail:()=>wx.showModal({title:'未导出',content:'请在支持分享文件的手机微信中重试',showCancel:false})})}catch(e){done();throw e}
+}
+function restore(path){
+ const {book,images}=JSON.parse(fs().readFileSync(path,'utf8'))
+ check(book)
+ const created=[]
+ try{
+  for(const m of book.meals)for(const n of m.pics){
+    if(!Object.prototype.hasOwnProperty.call(images,n)||!images[n])throw Error()
+    fs().writeFileSync(file(n),images[n],'base64')
+    created.push(n)
+  }
+  write(book)
+  return book
+ }catch(e){clean(created);throw e}
+}
+module.exports={load,write,clean,file,backup,restore}
+;return module.exports})();
+modules['ledger/index']=(()=>{let module={};const {period,cents,cash,allocate,previewSplit,report}=require('../calc')
+const db=require('../store')
+const pad=n=>('0'+n).slice(-2)
+function today(){
+ const d=new Date()
+ return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())
+}
+const clone=b=>JSON.parse(JSON.stringify(b))
+const toast=title=>wx.showToast({title,icon:'none'})
+const ask=(title,content,fn)=>wx.showModal({title,content,success:r=>{if(r.confirm)fn()}})
+const data=e=>e.currentTarget.dataset
+const blank=()=>({shop:'',date:today(),money:'',note:'',ids:[0],fixed:{},pics:[]})
+Component({
+ data:{mode:'week',offset:0,tab:'sheet',screen:'home',draft:blank(),result:{meals:[],people:[],columns:[]},roster:[],summary:{},editor:null,error:''},
+ lifetimes:{attached(){
+  try{this.book=db.load();this.refresh();if(!this.book.meals.length)this.newMeal()}catch(e){this.setData({screen:'broken'})}
+ }},
+ pageLifetimes:{show(){if(this.book)this.refresh()}},
+ methods:{
+  refresh(){
+   const {mode,offset,personId,mealId}=this.data
+   const [from,to]=mode==='all'?['0000','9999']:period(today(),mode,offset)
+   const result=report(this.book,from,to)
+   const meal=result.meals.find(x=>x.id===mealId)||null
+   const person=result.people.find(p=>p.id===personId)||null
+   this.setData({from,to,result,meal,person,today:today(),members:this.book.people,
+    heading:mode==='all'?'全部日期':mode==='month'?from.slice(0,4)+' 年 '+Number(from.slice(5,7))+' 月':from.slice(0,4)+'.'+from.slice(5).replace('-','.')+' – '+(from.slice(0,4)===to.slice(0,4)?to.slice(5):to).replace(/-/g,'.'),
+    photos:meal?meal.pics.map(db.file):[]})
+  },
+  commit(next){
+   try{db.write(next)}catch(e){wx.showModal({title:'保存失败',content:'请检查存储空间，原账目未变更。',showCancel:false});return false}
+   this.book=next
+   this.refresh()
+   return true
+  },
+  periodTap(e){this.setData({mode:data(e).mode,offset:0});this.refresh()},
+  move(e){this.setData({offset:Math.min(0,this.data.offset+Number(data(e).step))});this.refresh()},
+  tab(e){this.setData({tab:data(e).tab})},
+  go(screen){this.setData({screen,error:''});wx.pageScrollTo({scrollTop:0,duration:0})},
+  home(){this.go('home')},
+  settings(){this.go('members')},
+  showMeal(e){this.setData({mealId:data(e).id,back:this.data.screen});this.refresh();this.go('detail')},
+  back(){this.go(this.data.back==='person'&&this.data.person?'person':'home')},
+  showPerson(e){this.setData({personId:data(e).id});this.refresh();this.go('person')},
+  newMeal(){
+   const draft=blank()
+   const last=this.book.meals[0]
+   if(last)draft.ids=[0,...last.ids.filter(id=>id!==0&&!this.book.people.find(p=>p.id===id).hidden)]
+   this.startDraft(draft,last?last.shop:'')
+  },
+  edit(){
+   const {id,shop,date,amount,note,ids,pics,paid,fixed}=this.data.meal
+   if(Object.keys(paid).length)return toast('请先撤销这顿饭的收款')
+   this.startDraft({id,shop,date,money:amount,note,ids:ids.slice(),fixed:{...fixed},pics:pics.map(db.file)},'')
+  },
+  startDraft(draft,lastShop){
+   this.initialDraft=clone(draft)
+   this.setData({screen:'form',draft,lastShop,error:'',...this.splitView(draft)})
+   wx.pageScrollTo({scrollTop:0,duration:0})
+  },
+  cancel(){
+   const exit=()=>this.go(this.data.draft.id?'detail':'home')
+   if(JSON.stringify(this.initialDraft)===JSON.stringify(this.data.draft))exit()
+   else ask('放弃本次填写？','已保存的账目不受影响。',exit)
+  },
+  splitView(draft){
+   // Keep historical diners available throughout an edit, even after unticking.
+   const people=this.book.people.filter(p=>!p.hidden||this.initialDraft.ids.includes(p.id))
+   return previewSplit(people,draft)
+  },
+  updateDraft(key,value){
+   const patch={['draft.'+key]:value,error:''}
+   const draft={...this.data.draft,[key]:value}
+   if(key==='ids'){
+    const fixed={...draft.fixed}
+    for(const id of Object.keys(fixed))if(!value.includes(Number(id)))delete fixed[id]
+    draft.fixed=patch['draft.fixed']=fixed
+   }
+   if(['money','ids','fixed'].includes(key))Object.assign(patch,this.splitView(draft))
+   this.setData(patch)
+  },
+  // Stage changes separately. Closing the editor must leave both the persisted
+  // meal and an unsaved new meal untouched.
+  openFees(e){
+   const {mid,id}=data(e)
+   const isDraft=this.data.screen==='form'
+   const m=isDraft?this.data.draft:this.book.meals.find(x=>x.id===mid)
+   if(!m)return
+   if(!isDraft&&Object.keys(m.paid).length)return toast('请先在餐次详情撤销收款')
+   const total=isDraft?cents(m.money):m.total
+   if(!m.ids.length||!(total>=m.ids.length))return toast('请先填写金额并选择参与人')
+   const raw={}
+   for(const [key,fee] of Object.entries(m.fixed||{}))raw[key]=cash(fee)
+   this.feeDraft={isDraft,mid,total,ids:m.ids.slice(),raw,shop:m.shop||'本次聚餐',date:m.date,target:id}
+   this.renderFees()
+  },
+  feePlan(){
+   const {total,ids,raw}=this.feeDraft
+   const fixed={}
+   for(const [id,value] of Object.entries(raw))fixed[id]=cents(value)
+   return {fixed,...allocate(total,ids,fixed)}
+  },
+  renderFees(){
+   const {total,ids,raw,shop,date,target,isDraft}=this.feeDraft
+   const plan=this.feePlan()
+   const amounts=new Map((plan.shares||[]).map(s=>[s.id,s.fee]))
+   const rows=ids.map(id=>({
+    id,name:this.book.people.find(p=>p.id===id).name,target:id===target,
+    value:raw[id]||'',manual:raw[id]!==undefined,amount:amounts.has(id)?cash(amounts.get(id)):'—'
+   }))
+   if(target!==undefined)rows.sort((a,b)=>Number(b.target)-Number(a.target))
+   const status=plan.error||(plan.auto?plan.auto+' 人平摊 ¥'+cash(plan.rest):'已全部指定金额')
+   this.setData({editor:{isDraft,shop,date,amount:cash(total),rows,status,error:plan.error,
+    due:plan.error?'':cash(total-(amounts.get(0)||0))}})
+  },
+  feeInput(e){
+   const id=data(e).id
+   if(!this.feeDraft||!this.feeDraft.ids.includes(id))return
+   const value=e.detail.value.trim()
+   if(value==='')delete this.feeDraft.raw[id]
+   else this.feeDraft.raw[id]=value
+   this.renderFees()
+  },
+  resetFee(e){delete this.feeDraft.raw[data(e).id];this.renderFees()},
+  resetFees(){this.feeDraft.raw={};this.renderFees()},
+  closeFees(){this.feeDraft=null;this.setData({editor:null})},
+  applyFees(){
+   if(!this.feeDraft)return
+   const {isDraft,mid}=this.feeDraft
+   const {fixed,error}=this.feePlan()
+   if(error)return toast(error)
+   if(isDraft)this.updateDraft('fixed',fixed)
+   else{
+    const b=clone(this.book),m=b.meals.find(x=>x.id===mid)
+    if(!m||Object.keys(m.paid).length)return toast('本餐已有收款，无法调整')
+    m.fixed=fixed
+    if(!this.commit(b))return
+    toast('已更新本餐分摊')
+   }
+   this.closeFees()
+  },
+  input(e){this.updateDraft(data(e).key,e.detail.value)},
+  repeat(){this.updateDraft('shop',this.data.lastShop)},
+  changePeople(e){
+   // A checkbox-group reports strings in display order, not selection order.
+   const checked=new Set(e.detail.value.map(Number))
+   const ids=this.data.draft.ids.filter(id=>checked.has(id))
+   for(const p of this.data.roster)if(checked.has(p.id)&&!p.selected)ids.push(p.id)
+   this.updateDraft('ids',ids)
+  },
+  selectAll(){this.updateDraft('ids',this.data.draft.ids.concat(this.data.roster.filter(p=>!p.selected).map(p=>p.id)))},
+  clearPeople(){this.updateDraft('ids',[])},
+  add(e){
+   const id=data(e).id
+   wx.showModal({title:id?'修改称呼':'添加饭搭子',editable:true,placeholderText:'姓名或昵称',content:id?this.book.people.find(p=>p.id===id).name:'',success:r=>{
+    if(!r.confirm)return
+    const name=(r.content||'').trim()
+    const b=clone(this.book)
+    if(!name||name.length>12||b.people.some(p=>p.name===name&&p.id!==id))return toast('请用不重复的 1–12 字称呼')
+    const uid=id||Date.now()
+    if(id)b.people.find(p=>p.id===id).name=name
+    else b.people.push({id:uid,name})
+    if(this.commit(b)&&this.data.screen==='form'){
+     this.updateDraft('ids',this.data.draft.ids.concat(uid))
+    }
+   }})
+  },
+  hide(e){
+   const b=clone(this.book),p=b.people.find(p=>p.id===data(e).id)
+   p.hidden=!p.hidden
+   this.commit(b)
+  },
+  choose(){
+   wx.chooseMedia({count:3-this.data.draft.pics.length,mediaType:['image'],sizeType:['compressed'],success:r=>{
+    this.setData({'draft.pics':this.data.draft.pics.concat(r.tempFiles.map(x=>x.tempFilePath))})
+   },fail:r=>{if(!r.errMsg.includes('cancel'))toast('请检查相册或相机权限')}})
+  },
+  removePic(e){this.setData({'draft.pics':this.data.draft.pics.filter((_,i)=>i!==data(e).index)})},
+  preview(e){wx.previewImage({current:data(e).src,urls:this.data.screen==='form'?this.data.draft.pics:this.data.photos})},
+  save(){
+   if(this.data.screen!=='form')return
+   const d=this.data.draft,total=cents(d.money)
+   const error=this.splitView(d).summary.error||(!d.shop.trim()?'请填写饭店名称':'')
+   if(error)return this.setData({error})
+   const b=clone(this.book),old=b.meals.find(m=>m.id===d.id)
+   if(old&&Object.keys(old.paid).length)return toast('请先撤销这顿饭的收款')
+   const pics=[],created=[],stamp=Date.now()
+   try{
+    d.pics.forEach((src,i)=>{
+     let n=old&&old.pics.find(x=>db.file(x)===src)
+     if(!n){
+      n='meal-'+stamp+'-'+i+'.jpg'
+      wx.getFileSystemManager().copyFileSync(src,db.file(n))
+      created.push(n)
+     }
+     pics.push(n)
+    })
+   }catch(e){db.clean(created);return this.setData({error:'凭证保存失败，请检查可用空间后重试'})}
+   const m={id:d.id||stamp,shop:d.shop.trim(),note:d.note.trim(),date:d.date,total,ids:d.ids,fixed:d.fixed,pics,paid:{}}
+   if(old)Object.assign(old,m)
+   else b.meals.unshift(m)
+   if(!this.commit(b)){db.clean(created);return}
+   if(old)db.clean(old.pics.filter(x=>!pics.includes(x)))
+   if(d.date<this.data.from||d.date>this.data.to)this.setData({mode:'all',offset:0})
+   this.setData({tab:'sheet',draft:blank()})
+   this.refresh()
+   this.home()
+   toast('已记账')
+  },
+  erase(){
+   const m=this.data.meal
+   if(Object.keys(m.paid).length)return toast('请先撤销这顿饭的收款')
+   ask('删除这笔聚餐？',m.shop+' ¥'+m.amount+'，凭证也会删除。',()=>{
+    const b=clone(this.book)
+    b.meals=b.meals.filter(x=>x.id!==m.id)
+    if(this.commit(b)){db.clean(m.pics);this.home()}
+   })
+  },
+  pay(e){
+   const {id,mid}=data(e),p=this.data.result.people.find(x=>x.id===id)
+   if(!id)return
+   const lines=p.lines.filter(l=>l.fee!=='0.00'&&(mid?l.id===mid:!l.paid))
+   if(!lines.length)return
+   const undo=!!lines[0].paid
+   ask(undo?'撤销收款记录？':'确认已收到转账？',p.name+' · '+lines.length+' 顿 · ¥'+(mid?lines[0].fee:p.balance),()=>{
+    const b=clone(this.book)
+    for(const l of lines){
+     const m=b.meals.find(x=>x.id===l.id)
+     if(undo)delete m.paid[id]
+     else m.paid[id]=today()
+    }
+    if(this.commit(b))toast(undo?'已撤销':'已记录收款')
+   })
+  },
+  copy(){
+   const {heading,result,person,screen}=this.data
+   const rows=screen==='person'?person.lines.map(l=>l.date.slice(5)+' '+l.shop+' ¥'+l.amount+' / '+l.count+'人 · 分摊 ¥'+l.fee+(l.manual?'（指定）':'')+(person.id?(l.fee==='0.00'?' 免付':l.paid?' 已收':' 待收'):'')).concat('合计 ¥'+person.amount+'，待收 ¥'+person.balance):result.people.filter(p=>p.due).map(p=>p.name+' ¥'+p.balance)
+   wx.setClipboardData({data:[heading+' · '+(screen==='person'?person.name+' 的聚餐明细':'聚餐待收 ¥'+result.due),...rows].join('\n')})
+  },
+  exportBook(){ask('导出含凭证的备份？','备份包含所有人员和发票，请只发送给自己的文件传输助手。',()=>{try{db.backup(this.book)}catch(e){toast('导出失败，请检查空间或微信版本')}})},
+  importBook(){
+   if(this.book.meals.length||this.book.people.length>1)return toast('仅空账本可恢复')
+   wx.chooseMessageFile({count:1,type:'file',extension:['json'],success:r=>{
+    ask('从备份恢复？','请确认这是本人导出的账本文件。',()=>{
+     try{this.book=db.restore(r.tempFiles[0].path);this.refresh();this.home();toast('已恢复')}catch(e){toast('备份无效或空间不足')}
+    })
+   }})
+  }
+ }
+})
+;return module.exports})()
+const now=new Date(),day=i=>new Date(now.getTime()-now.getTimezoneOffset()*60000-86400000*i).toISOString().slice(0,10)
+book={version:1,people:['我','小林','陈晨','阿杰','小周'].map((name,id)=>({name,id})),meals:[
+ {shop:'松月饭店',ids:[0,1,2,3],total:12000},
+ {shop:'巷口小馆',ids:[0,2,4],total:15600,fixed:{4:4000}},
+ {shop:'兰州牛肉面',ids:[0,1,2],total:6600,paid:{1:day(0)}},
+ {shop:'老街家常菜',ids:[0,1,3,4],total:20800}
+].map((meal,i)=>({id:10-i,date:day(i),note:'',pics:[],paid:{},...meal}))}
+const main=document.querySelector('main')
+function val(s,scope){return Function('s','with(s){return ('+s+')}')(scope)}
+function sub(s,scope){return s.replace(/{{(.*?)}}/g,(_,exp)=>val(exp,scope)??'')}
+function build(parent,source,scope){
+ let prev=false
+ for(const t of source.childNodes){
+ if(t.nodeType===3){parent.append(sub(t.textContent,scope));continue}
+ if(t.nodeType!==1)continue
+ const a=k=>t.getAttribute(k),has=k=>t.hasAttribute(k),expr=k=>val(a(k).slice(2,-2),scope)
+ if(has('wx:for')){expr('wx:for').forEach((item,index)=>{const wrapper=document.createElement('div'),copy=t.cloneNode(true);copy.removeAttribute('wx:for');wrapper.append(copy);build(parent,wrapper,{...scope,item,index})});continue}
+ if(has('wx:if'))prev=false
+ if(has('wx:if')||has('wx:elif')||has('wx:else')){
+ if(prev)continue
+ if(!has('wx:else')&&!expr(has('wx:if')?'wx:if':'wx:elif'))continue
+ prev=true}
+ const tag=t.localName,el=document.createElement(tag==='wx-input'||tag==='checkbox'?'input':tag==='wx-image'?'img':tag)
+ if(tag==='checkbox')el.type='checkbox'
+ if(a('type')==='digit')el.inputMode='decimal'
+ let dataset={}
+ for(const attr of t.attributes){
+ const k=attr.name,v=sub(attr.value,scope)
+ if(k.startsWith('data-'))dataset[k.slice(5)]=attr.value.startsWith('{{')?expr(k):v
+ else if(k==='checked'||k==='disabled')el[k]=!!expr(k)
+ else if(!k.startsWith('wx:')&&k!=='type')el.setAttribute(k,k==='src'?files[v]||v:v)
+ }
+ const fire=(method,value)=>app[method]({currentTarget:{dataset},detail:{value}})
+ if(has('bindtap'))el.onclick=e=>{e.stopPropagation();fire(a('bindtap'))}
+ if(tag==='checkbox-group')el.onchange=e=>{
+   const value=e.target.value
+   fire(a('bindchange'),Array.from(el.querySelectorAll('input:checked'),box=>box.value))
+   const box=Array.from(main.querySelectorAll('.pick-mark')).find(b=>b.value===value)
+   if(box)box.focus({preventScroll:true})
+ }
+ if(tag==='picker')el.onclick=()=>{let d=prompt('用餐日期 YYYY-MM-DD',el.getAttribute('value'));if(d&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&d<=day(0)&&!isNaN(Date.parse(d)))fire('input',d)}
+ if(has('bindinput'))el.oninput=()=>{
+   typing=true
+   try{fire(a('bindinput'),el.value)}finally{typing=false}
+ }
+ build(el,t,scope);parent.append(el)
+ }}
+app={...options.methods,data:options.data,setData(p){
+ for(const [k,v] of Object.entries(p)){const [x,y]=k.split('.');if(y)this.data[x][y]=v;else this.data[x]=v}
+ const next=document.createDocumentFragment()
+ build(next,document.querySelector('template').content,this.data)
+ if(typing&&this.data.editor){
+   // Keep all amount fields in place as the remainder changes.
+   const rows=next.querySelectorAll('.fee-row')
+   main.querySelectorAll('.fee-row').forEach((row,i)=>{
+    const field=row.querySelector('.fee-field'),after=rows[i].querySelector('.fee-field')
+    field.className=after.className
+    field.querySelector('input').placeholder=after.querySelector('input').placeholder
+    field.previousElementSibling.replaceWith(after.previousElementSibling)
+   })
+   for(const sel of ['.fee-status','.fee-actions'])main.querySelector(sel).replaceWith(next.querySelector(sel))
+ }else if(typing){
+   // Keep the native input, cursor and IME active while the split changes.
+   main.querySelector('#money').className=next.querySelector('#money').className
+   for(const selector of ['.live-summary','.people-card','.dock']){
+    main.querySelector(selector).replaceWith(next.querySelector(selector))
+   }
+ }else{
+   const oldSheet=main.querySelector('.sheet-scroll')
+   const left=oldSheet?.scrollLeft||0,top=oldSheet?.scrollTop||0
+   const opening=this.data.editor&&!main.querySelector('.fee-panel')
+   main.replaceChildren(next)
+   const sheet=main.querySelector('.sheet-scroll')
+   if(sheet&&oldSheet){sheet.scrollLeft=left;sheet.scrollTop=top}
+   if(opening){
+    const target=main.querySelector('.target input')
+    if(target){target.focus({preventScroll:true});target.select()}
+   }
+ }
+}}
+app.exportBook=app.importBook=()=>notify('备份功能请在小程序中使用')
+app.data.mode=now.getDate()<4?'all':'month'
+options.lifetimes.attached.call(app)
+</script></html>
