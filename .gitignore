@@ -1,0 +1,10 @@
+data/
+发布密钥.txt
+*.tar.gz
+*.sqlite*
+*.log
+__pycache__/
+node_modules/
+project.private.config.json
+*.json.bak
+
