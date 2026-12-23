@@ -690,6 +690,10 @@ header:has(#journalTabs button:nth-child(6)) .tools .status{display:none}
 #cloudBar button{font-size:14px;min-height:32px;padding:5px 12px}
 #cloudBar[data-error] #cloudState{color:#9c4416}
 .together #cloudBar{display:none}
+dialog.owner-login{width:min(390px,92vw)}
+.owner-fields{display:grid;gap:14px}
+.owner-fields input{width:100%;font-size:17px;margin-top:7px;padding:11px}
+.owner-fields .notice{margin:0}
 </style>
 </head>
 <body>
@@ -720,9 +724,9 @@ header:has(#journalTabs button:nth-child(6)) .tools .status{display:none}
 <div id="cloudBar">
  <span id="cloudState" role="status">正在读取账本…</span>
  <button id="cloudRun" class="primary" hidden>连接个人账本</button>
+ <button id="copyTeam" class="ghost" hidden>复制同事网址</button>
  <button id="cloudWeb" class="ghost" hidden>打开网页版</button>
  <button id="cloudOther" class="tiny" hidden>查看本机副本</button>
- <input type="file" id="cloudFile" accept=".txt" hidden>
 </div>
 <div id="banner" hidden role="alert"></div>
 <div class="between panel" id="originalSync" hidden style="margin-bottom:14px;padding:12px 16px;gap:10px;flex-wrap:wrap">
@@ -2680,16 +2684,21 @@ const sharing=(()=>{
    if(body.size>88*1024*1024)throw Error('原图和日记合计超过 88 MB，请缩短日期范围。')
   }
   const res=await fetch(endpoint+'/api/'+action+'/'+id,{method:'POST',body,headers,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(240000)})
-  if(res.status===403)throw Error('发布密钥无效，请核对站点配置。')
+  if(res.status===403)throw Error('发布身份已失效，请重新登录。')
   if(res.status!==204)throw Error('服务未确认操作，请重试。')
  }
  // Attach the already published work diary on this device once, using the owner's key.
+ async function authorize(publish){
+  if(!publish?.token)return
+  const current=await read('books',dbKey)
+  if(!current?.token)await write({...publish,boards:{}})
+ }
  async function attachWorkLink(profile){
   const when=1797577972951
   if(!profile?.token||profile.attachedWork===when)return
-  const id=hex(await digest('board.'+profile.token+'.work')).slice(0,32)
+  const id=profile.work||hex(await digest('board.'+profile.token+'.work')).slice(0,32)
   const bytes=new Uint8Array(await digest('first-work.20261218.'+profile.token))
-  const code=Array.from(bytes.slice(0,20),n=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n&31]).join('')
+  const code=profile.code||Array.from(bytes.slice(0,20),n=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n&31]).join('')
   if(hex(await digest('verify.'+id+'.'+code))!=='96d40755672e0ed20ce5582719e9fc33fcba571735c6ed81a0ff01350557a2ac')return
   if(!(profile.boards.work?.time>when)){
    profile.boards.work={name:'同事',code,time:when,opts:{all:true,together:true,photo:true,full:true,shares:true,total:true}}
@@ -2718,27 +2727,15 @@ const sharing=(()=>{
  }
  async function open(selected=shareScope(),quick=false){
   const profile=endpoint?await read('books',dbKey):{boards:{}}
-  if(!profile){
-   dialog('管理分享',`<p class="notice">请选择账本同目录的「发布密钥.txt」，即可复制链接、更新日记或停止分享。密钥仅自己保管，别发给访客。</p><p class="notice text">${esc(endpoint)}</p><input type="file" id="pubKey" accept=".txt"><p id="pubMsg" role="status"></p>`)
-   $('#pubKey').onchange=async e=>{
-    const f=e.target.files[0]
-    if(!f)return
-    try{
-     const token=f.size<200?(await f.text()).trim():''
-     if(!/^[a-f0-9]{64}$/.test(token)||hex(await digest(token))!==publisherHash)throw Error('文件与站点不匹配。')
-     await write({token,boards:{}})
-     if(modal.open&&$('#pubKey'))await open(selected,quick)
-    }catch(err){if($('#pubMsg'))$('#pubMsg').textContent=err.message}
-   }
-   return
-  }
+  if(!profile)return personal.askPassword(()=>open(selected,quick))
   await attachWorkLink(profile)
   const choices=book.journals.map(j=>[j.key,j.name])
   for(const [k,v] of Object.entries(profile.boards))if(!spaces[k])choices.push([k,v.name+'（仅可停止分享）'])
   const key=choices.some(([k])=>k===selected)?selected:choices[0][0]
-  const old=profile.boards[key],id=hex(await digest('board.'+profile.token+'.'+key)).slice(0,32)
+  const old=profile.boards[key],id=key==='work'&&profile.work?profile.work:hex(await digest('board.'+profile.token+'.'+key)).slice(0,32)
   const url=endpoint+'/#'+id,opts=key==='work'&&old?.time===1797577972951?{all:true,together:true,photo:true,full:true,shares:true,total:true}:old?.opts||{}
-  const direct=old?.time?url+'-'+old.code:''
+  const team=key==='work'&&old?.time&&hex(await digest('verify.'+id+'.'+old.code))==='96d40755672e0ed20ce5582719e9fc33fcba571735c6ed81a0ff01350557a2ac'
+  const direct=team?endpoint+'/':old?.time?url+'-'+old.code:''
   if(quick&&workSet()&&key==='work'&&old?.time===1797577972951){
    Object.assign(opts,{all:true,together:true,photo:true,full:true,shares:true,total:true,story:false})
   }else quick=false
@@ -2747,10 +2744,10 @@ const sharing=(()=>{
    <select id="pubBoard" aria-label="分享板块">${choices.map(([k,v])=>`<option value="${esc(k)}" ${key===k?'selected':''}>${esc(v)}</option>`).join('')}</select>
    <div id="pubSaved" ${old?.time?'':'hidden'}>
     <div id="pubWhen">${old?.time?'上次发布 · '+esc(new Date(old.time).toLocaleString()):''}</div>
-    <div class="directActions"><a id="openDirect" href="${esc(direct)}" target="_blank" rel="noopener noreferrer">打开日记</a><button id="copyDirect">复制分享链接</button></div>
+    <div class="directActions"><a id="openDirect" href="${esc(direct)}" target="_blank" rel="noopener noreferrer">打开日记</a><button id="copyDirect">${team?'复制同事网址':'复制分享链接'}</button></div>
     <input readonly id="pubDirect" aria-label="一键分享链接" value="${esc(direct)}" hidden>
-    <div class="notice">拿到链接即可查看，不用另外输入口令。只发给想分享的人。</div>
-    <details><summary>分开发送链接和口令</summary>
+    <div class="notice">${team?'同事打开首页，输入约好的密码即可查看。':'拿到链接即可查看，不用另外输入口令。只发给想分享的人。'}</div>
+    <details ${team?'hidden':''}><summary>分开发送链接和口令</summary>
      <label>链接<input readonly id="pubURL" value="${esc(url)}"><button id="copyURL">复制链接</button></label>
      <label>口令<input readonly id="pubCode" value="${esc(old?.code)}"><button id="copyCode">复制口令</button></label>
     </details>
@@ -2776,7 +2773,7 @@ const sharing=(()=>{
   $('#pubBoard').onchange=e=>open(e.target.value).catch(fail)
   const copyOut=async sel=>{
    const field=$(sel)
-   try{await navigator.clipboard.writeText(field.value);msg.textContent=sel==='#pubDirect'?'分享链接已复制，朋友点开就能看。':sel==='#pubCode'?'口令已复制。':'链接已复制。建议和口令分开发送。'}
+   try{await navigator.clipboard.writeText(field.value);msg.textContent=sel==='#pubDirect'?(team?'同事网址已复制，请另行告知密码。':'分享链接已复制，朋友点开就能看。'):sel==='#pubCode'?'口令已复制。':'链接已复制。建议和口令分开发送。'}
    catch{field.hidden=false;field.focus();field.select();msg.textContent='已选中，请按 Ctrl+C 复制。'}
   }
   $('#copyDirect').onclick=()=>copyOut('#pubDirect')
@@ -2856,7 +2853,7 @@ const sharing=(()=>{
    if(quick&&rows.length===4&&rows.flatMap(m=>memoryOf(m).photos).length===5)await update(false)
   }
  }
- return {open,offerSync,endpoint,publisherHash,profile:()=>read('books',dbKey)}
+ return {open,offerSync,authorize,endpoint,publisherHash,profile:()=>read('books',dbKey)}
 })()
 async function act(button){
  const {act,mode:periodMode,key,source}=button.dataset
@@ -3533,7 +3530,7 @@ const personal=(()=>{
  const desktop=location.protocol==='file:', origin=sharing.endpoint
  const localOnly=!desktop&&new URLSearchParams(location.search).has('local')
  const identity='personal-device-v1',stateKey='cloud-state-v1'
- const pick=$('#cloudFile'),run=$('#cloudRun'),open=$('#cloudWeb'),other=$('#cloudOther')
+ const run=$('#cloudRun'),open=$('#cloudWeb'),other=$('#cloudOther')
  const enc=new TextEncoder(),dec=new TextDecoder()
  const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('')
  const digest=s=>hash(enc.encode(s))
@@ -3549,7 +3546,7 @@ const personal=(()=>{
   tx.oncomplete=ok;tx.onabort=()=>no(tx.error||Error('无法保存同步配置'))
  })
  async function derive(token){
-  if(!/^[a-f0-9]{64}$/.test(token)||await digest(token)!==sharing.publisherHash)throw Error('请选择原账本同目录的「发布密钥.txt」。')
+  if(!/^[a-f0-9]{64}$/.test(token)||await digest(token)!==sharing.publisherHash)throw Error('登录信息无效，请重新输入密码。')
   const raw=await crypto.subtle.digest('SHA-256',enc.encode('fanda-private-data-v1:'+token))
   return {auth:await digest('fanda-private-access-v1:'+token),key:await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt'])}
  }
@@ -3557,16 +3554,71 @@ const personal=(()=>{
   access=device.auth;key=device.key
   active=true
  }
+ const accountId=()=>$('meta[name="fanda-personal"]')?.content||localStorage.getItem('fanda-owner-account')||''
+ async function unlock(account,password){
+  const scope='fanda-login-v1:'+account
+  const material=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveBits'])
+  const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:enc.encode(scope),iterations:310000},material,512))
+  const proof=Array.from(bits.slice(0,32),v=>v.toString(16).padStart(2,'0')).join('')
+  const response=await fetch(origin+'/api/personal/login',{method:'POST',body:JSON.stringify({account,proof}),cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(25000)})
+  if(response.status===429)throw Error('尝试次数过多，请 10 分钟后重试。')
+  if(response.status===403)throw Error('密码不正确，请重试。')
+  if(!response.ok)throw Error('暂时无法连接，请稍后重试。')
+  const wrap=await crypto.subtle.importKey('raw',bits.slice(32),'AES-GCM',false,['decrypt'])
+  bits.fill(0)
+  const sealed=Uint8Array.from(atob(await response.text()),c=>c.charCodeAt(0))
+  const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:sealed.slice(0,12),additionalData:enc.encode(account)},wrap,sealed.slice(12))
+  const result=JSON.parse(dec.decode(bytes))
+  const raw=Uint8Array.from(result.raw.match(/../g),x=>parseInt(x,16))
+  const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt'])
+  raw.fill(0)
+  return {auth:result.auth,key,publish:result.publish,account}
+ }
+ function askPassword(onPublish=null){
+  if(!onPublish&&unsaved())return notify('请先保存当前修改，再登录。')
+  const id=accountId()
+  if(!id){dialog('连接个人账本','<p class="notice">请在自己的电脑上打开原账本，登录后点「打开网页版」连接此浏览器。同事可以直接在首页查看已分享的饭局。</p><a href="/" class="ghost">返回同事日记</a>','owner-login');return}
+  dialog('登录饭搭日记',`<div class="owner-fields">
+   <label>账本密码<input id="ownerPassword" type="password" inputmode="numeric" autocomplete="current-password" placeholder="输入密码" maxlength="128"></label>
+   <p class="notice" id="loginFeedback" role="status">此浏览器会记住登录，换设备时再输入密码。</p>
+   <button class="primary" id="confirmLogin">${onPublish?'登录并继续':'登录并同步'}</button></div>`,'owner-login')
+  const input=$('#ownerPassword'),feedback=$('#loginFeedback'),submit=$('#confirmLogin')
+  input.focus()
+  submit.onclick=async()=>{
+   if(submit.disabled)return
+   const account=id
+   if(!input.value){feedback.textContent='请输入账本密码。';input.focus();return}
+   submit.disabled=true;feedback.textContent='正在登录…'
+   try{
+    const device=await unlock(account,input.value)
+    if(!modal.open||!submit.isConnected)return
+    input.value=''
+    localStorage.setItem('fanda-owner-account',account)
+    modal.close()
+    if(onPublish){
+     await sharing.authorize(device.publish)
+     if(active)await put(home,identity,device)
+     await onPublish()
+    }else await connect(device)
+   }catch(e){
+    const message=e instanceof TypeError?'网络未连接，请稍后重试。':e.message
+    if(modal.open&&submit.isConnected){feedback.textContent=message;input.select()}
+    else status(message,true)
+   }finally{submit.disabled=false}
+  }
+  input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();submit.click()}}
+ }
  async function connect(device){
   if(working||active)return
   if(unsaved())throw Error('请先保存当前修改，再连接。')
   status('正在连接个人账本…')
   const response=await call('index',null,'',device.auth)
-  if(![200,404].includes(response.status))throw Error('连接失败，请检查密钥和网络。')
+  if(![200,404].includes(response.status))throw Error('连接失败，请检查网络后重试。')
   if(response.body)await response.body.cancel()
   if(unsaved())throw Error('请先保存当前修改，再连接。')
   await put(home,identity,device)
-  if(desktop){await use(device);startSync()}
+  if(device.account)try{localStorage.setItem('fanda-owner-account',device.account)}catch{}
+  if(desktop){await sharing.authorize(device.publish);await use(device);startSync()}
   else{try{localStorage.setItem('fanda-paired-v1','yes')}catch{}location.replace('/edit?connected=1')}
  }
  async function prepare(){
@@ -3586,6 +3638,7 @@ const personal=(()=>{
    db=await openDB('fanda-personal-v1')
    try{localStorage.setItem('fanda-paired-v1','yes')}catch{}
   }
+  await sharing.authorize(device.publish)
  }
  async function call(resource,bytes=null,base='',auth=access){
   const headers={'x-sync':auth}
@@ -3814,18 +3867,23 @@ const personal=(()=>{
   run.hidden=false;run.textContent='立即同步';run.className='ghost'
   run.onclick=()=>conflict?compare():sync()
   open.hidden=!desktop
+  $('#copyTeam').hidden=false
+  $('#copyTeam').onclick=async()=>{
+   try{await navigator.clipboard.writeText(origin+'/');notify('已复制同事网址，输入密码即可查看已发布的饭局。')}
+   catch{prompt('请复制同事网址',origin+'/')}
+  }
   if(!desktop){
    other.hidden=false;other.onclick=()=>location.assign('/edit?local=1')
    if(!book.rev){
     $('#main').inert=true
     $('header').inert=true
     setText('#headline','正在连接你的个人账本')
-    setText('#storyContent','在原账本选择「首次同步并打开网页版」，这里会自动显示照片和凭证。')
+    setText('#storyContent','在本地账本登录后，这里会自动显示照片和凭证。')
    }
   }
   open.onclick=()=>{
    child=window.open(origin+'/edit#connect','_blank')
-   if(!child)status('浏览器未打开新窗口，请在网页版选择同一份发布密钥。',true)
+   if(!child)status('请允许打开新窗口，再点「打开网页版」。',true)
   }
   window.addEventListener('online',schedule)
   window.addEventListener('focus',schedule)
@@ -3837,7 +3895,7 @@ const personal=(()=>{
   if(desktop){
    window.addEventListener('message',event=>{
     if(child&&event.source===child&&event.origin===origin&&event.data==='fanda-device-ready'&&active){
-     child.postMessage({type:'fanda-connect-v1',auth:access,key},origin);child=null
+     child.postMessage({type:'fanda-connect-v1',auth:access,key,account:accountId()},origin);child=null
     }
    })
   }
@@ -3848,18 +3906,10 @@ const personal=(()=>{
    return
   }
   run.hidden=false
-  run.textContent=desktop?'首次同步并打开网页版':'连接个人账本'
-  status(desktop?'首次选择账本旁的「发布密钥.txt」，以后保存自动同步照片和凭证':'本机副本 · 选择「发布密钥.txt」连接个人账本，原记录会保留')
-  run.onclick=()=>pick.click()
-  pick.onchange=async()=>{
-   const file=pick.files[0];pick.value=''
-   if(!file)return
-   try{
-    const device=await derive(file.size<200?(await file.text()).trim():'')
-    await connect(device)
-    if(desktop&&active)open.click()
-   }catch(e){status(e.message,true)}
-  }
+  run.textContent='密码登录'
+  status('登录后自动同步照片和凭证')
+  run.onclick=()=>askPassword()
+  if(desktop&&accountId())askPassword()
   if(!desktop&&location.hash==='#connect'&&window.opener){
    const parent=window.opener
    window.addEventListener('message',event=>{
@@ -3870,7 +3920,7 @@ const personal=(()=>{
    parent.postMessage('fanda-device-ready','*')
   }
  }
- return {start,prepare,changed,paired:()=>active,sending:()=>working&&pending}
+ return {start,prepare,changed,paired:()=>active,sending:()=>working&&pending,askPassword}
 })()
 async function start(){
  db=await openDB()
