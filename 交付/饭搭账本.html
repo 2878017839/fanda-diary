@@ -730,8 +730,8 @@ dialog.owner-login{width:min(390px,92vw)}
 </div>
 <div id="banner" hidden role="alert"></div>
 <div class="between panel" id="originalSync" hidden style="margin-bottom:14px;padding:12px 16px;gap:10px;flex-wrap:wrap">
- <span id="syncNote" role="status">同事 · 4 顿饭 · 同步原图和个人分摊至原分享链接</span>
- <button class="primary" id="syncWork" data-icon="camera">同步 5 张原图</button>
+ <span id="syncNote" role="status">同事聚餐照和个人分摊</span>
+ <button class="primary" id="syncWork" data-icon="camera">同步同事聚餐照</button>
 </div>
 <main class="layout" id="main" inert>
 <section class="entry panel" id="entry">
@@ -2248,7 +2248,7 @@ function paintLedger(){
 function render(keepPosition=false){
  const sheet=$('#sheet'),left=sheet.scrollLeft,top=sheet.scrollTop
  setRange();paintSpaces();report=summarize()
- sheet.innerHTML=sheetHTML();paintLedger();renderJournal()
+ sheet.innerHTML=sheetHTML();paintLedger();renderJournal();sharing.offerSync()
  if(keepPosition){sheet.scrollLeft=left;sheet.scrollTop=top}
 }
 $('#sheet').oninput=e=>{
@@ -2707,27 +2707,70 @@ const sharing=(()=>{
   await write(profile)
  }
  function workSet(){
-  const dates=['2026-12-17','2026-12-16','2026-12-15','2026-12-08']
-  const rows=book.meals.filter(m=>m.space==='work'&&m.ids.includes(0)&&m.ids.length>1).sort((a,b)=>b.date.localeCompare(a.date))
-  if(rows.length!==4||rows.some((m,i)=>m.date!==dates[i])||rows.flatMap(m=>memoryOf(m).photos).length!==5)return null
-  return rows
+  const rows=book.meals.filter(m=>m.space==='work'&&m.ids.includes(0)&&m.ids.length>1)
+   .sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id)
+  const photos=rows.flatMap(m=>memoryOf(m).photos)
+  return {rows,photos}
  }
- async function offerSync(){
-  if(!endpoint||!workSet())return
-  const profile=await read('books',dbKey)
-  if(profile?.attachedWork&&profile.boards.work?.time!==1797577972951)return
-  const button=$('#syncWork')
+ let queued=null,uploading=false
+ function offerSync(){
+  if(location.protocol!=='file:'||!endpoint)return
+  const panel=$('#originalSync'),button=$('#syncWork')
+  const {rows,photos}=workSet()
+  if(queued||uploading)return
+  panel.hidden=!photos.length
+  if(!photos.length)return
+  setText('#syncNote','同事 · '+rows.length+' 顿 · '+photos.length+' 张聚餐照和分摊，不含凭证和私人备注')
+  button.textContent='同步同事聚餐照'
+  button.disabled=false
+  button.onclick=()=>personal.sharePhotos()
+ }
+ function queuePhotos(){
+  const {rows,photos}=workSet()
+  if(!photos.length)return false
+  queued={rows:rows.map(m=>[m.date,m.shop,m.total]),photos}
   $('#originalSync').hidden=false
-  button.onclick=async()=>{
-   if(busy||!noChanges())return
-   if(!workSet()){$('#originalSync').hidden=true;return open('work')}
-   button.disabled=true
-   try{await open('work',true)}catch(e){fail(e)}finally{button.disabled=false}
-  }
+  $('#syncWork').disabled=true
+  setText('#syncNote','正在同步个人账本，完成后会更新同事链接。请保持页面打开。')
+  return true
  }
- async function open(selected=shareScope(),quick=false){
+ function cancelPhotos(message){
+  queued=null;uploading=false
+  $('#syncWork').disabled=false
+  setText('#syncNote',message)
+ }
+ async function publishPhotos(){
+  if(!queued||uploading)return
+  uploading=true
+  const plan=queued
+  try{
+   const profile=await read('books',dbKey)
+   if(!profile?.token)throw Error('请先在「发布」中登录，再同步同事聚餐照。')
+   await attachWorkLink(profile)
+   const old=profile.boards.work
+   const id=profile.work||hex(await digest('board.'+profile.token+'.work')).slice(0,32)
+   if(!old?.time||hex(await digest('verify.'+id+'.'+old.code))!=='96d40755672e0ed20ce5582719e9fc33fcba571735c6ed81a0ff01350557a2ac')throw Error('同事分享已变更，请在「发布」中确认，未覆盖原链接。')
+   const {rows,photos}=workSet()
+   if(!photos.length||plan.photos.some(k=>!photos.includes(k))||plan.rows.some(([d,s,t])=>!rows.some(m=>m.date===d&&m.shop===s&&m.total===t)))throw Error('同步时饭局有变化，请再点一次同步。')
+   if(old.time===1797577972951&&['2026-12-08','2026-12-15','2026-12-16','2026-12-17'].some(date=>!rows.some(m=>m.date===date)))throw Error('原分享中的饭局未找全，暂未替换。请从「发布」核对记录。')
+   if(photos.some(k=>book.meals.some(m=>m.pics.includes(k))))throw Error('聚餐照与凭证重叠，请先核对附件。')
+   const rev=book.rev,flags={all:true,together:true,photo:true,full:true,total:true,shares:true,story:false}
+   setText('#syncNote','正在更新同事链接 · '+photos.length+' 张聚餐原图…')
+   const data=await payload('work',rows,rows.at(-1).date,rows[0].date,flags)
+   if(data.files.length!==photos.length)throw Error('原图不完整，未覆盖同事链接。')
+   const current=await read('books',dbKey)
+   if(book.rev!==rev||(await read('books','main'))?.rev!==rev||JSON.stringify(current.boards.work)!==JSON.stringify(old))throw Error('饭局或发布设置有变化，请再点一次同步。')
+   await request('publish',id,profile.token,old.code,data)
+   current.boards.work={...old,opts:flags,time:Date.now()}
+   await write(current)
+   cancelPhotos('同事链接已更新 · '+rows.length+' 顿 · '+photos.length+' 张聚餐原图')
+   $('#syncWork').textContent='再次同步同事聚餐照'
+   notify('同事打开原网址，输入密码即可查看聚餐照。')
+  }catch(e){cancelPhotos(e instanceof TypeError?'网络未连通，请点击同步重试。':e.message)}
+ }
+ async function open(selected=shareScope()){
   const profile=endpoint?await read('books',dbKey):{boards:{}}
-  if(!profile)return personal.askPassword(()=>open(selected,quick))
+  if(!profile)return personal.askPassword(()=>open(selected))
   await attachWorkLink(profile)
   const choices=book.journals.map(j=>[j.key,j.name])
   for(const [k,v] of Object.entries(profile.boards))if(!spaces[k])choices.push([k,v.name+'（仅可停止分享）'])
@@ -2736,9 +2779,6 @@ const sharing=(()=>{
   const url=endpoint+'/#'+id,opts=key==='work'&&old?.time===1797577972951?{all:true,together:true,photo:true,full:true,shares:true,total:true}:old?.opts||{}
   const team=key==='work'&&old?.time&&hex(await digest('verify.'+id+'.'+old.code))==='96d40755672e0ed20ce5582719e9fc33fcba571735c6ed81a0ff01350557a2ac'
   const direct=team?endpoint+'/':old?.time?url+'-'+old.code:''
-  if(quick&&workSet()&&key==='work'&&old?.time===1797577972951){
-   Object.assign(opts,{all:true,together:true,photo:true,full:true,shares:true,total:true,story:false})
-  }else quick=false
   const options=[['story','回忆文字'],['photo','聚餐照'],['total','餐费总额'],['shares','人名和个人分摊']]
   dialog('发布日记',`<div id="pub">
    <select id="pubBoard" aria-label="分享板块">${choices.map(([k,v])=>`<option value="${esc(k)}" ${key===k?'selected':''}>${esc(v)}</option>`).join('')}</select>
@@ -2842,7 +2882,7 @@ const sharing=(()=>{
     await write(current)
     await open(key)
     if(key==='work')$('#originalSync').hidden=true
-    $('#pubMsg').textContent=remove?'已停止分享，旧的分享链接已失效。':quick?'已同步 5 张原图和 4 顿分摊，原链接继续有效。':old?.time?'已更新，原链接继续有效。':'已发布，点「复制分享链接」即可分享。'
+    $('#pubMsg').textContent=remove?'已停止分享，旧的分享链接已失效。':old?.time?'已更新，原链接继续有效。':'已发布，点「复制分享链接」即可分享。'
     modal.scrollTop=0
    }catch(e){msg.textContent=e instanceof TypeError||e.name==='TimeoutError'?'未收到站点确认，请检查网络后重试。':e.message}
    finally{modal.classList.remove('sending');modal.removeEventListener('cancel',cancel);saved.forEach(b=>b.disabled=false)}
@@ -2850,10 +2890,9 @@ const sharing=(()=>{
   if(endpoint){
    stop.onclick=()=>update(true)
    go.onclick=()=>update(false)
-   if(quick&&rows.length===4&&rows.flatMap(m=>memoryOf(m).photos).length===5)await update(false)
   }
  }
- return {open,offerSync,authorize,endpoint,publisherHash,profile:()=>read('books',dbKey)}
+ return {open,offerSync,workSet,queuePhotos,publishPhotos,cancelPhotos,authorize,endpoint,publisherHash,profile:()=>read('books',dbKey)}
 })()
 async function act(button){
  const {act,mode:periodMode,key,source}=button.dataset
@@ -3574,6 +3613,11 @@ const personal=(()=>{
   raw.fill(0)
   return {auth:result.auth,key,publish:result.publish,account}
  }
+ function sharePhotos(){
+  if(unsaved())return notify('请先保存当前修改，再同步同事聚餐照。')
+  if(!active)return askPassword()
+  if(sharing.queuePhotos())sync()
+ }
  async function askPassword(onPublish=null){
   if(!onPublish&&unsaved())return notify('请先保存当前修改，再登录。')
   let id=accountId()
@@ -3585,15 +3629,19 @@ const personal=(()=>{
    }catch{return notify('暂时无法核实发布权限，请检查网络后重试。')}
   }
   if(!id){dialog('连接个人账本','<p class="notice">请在自己的电脑上打开原账本，登录后点「打开网页版」连接此浏览器。同事可以直接在首页查看已分享的饭局。</p><a href="/" class="ghost">返回同事日记</a>','owner-login');return}
-  dialog('登录饭搭日记',`<div class="owner-fields">
+  const count=desktop&&!onPublish?sharing.workSet().photos.length:0
+  dialog(count?'同步同事聚餐照':'登录饭搭日记',`<div class="owner-fields">
+   ${count?'<p class="notice">同步个人账本，并把同事板块的 '+count+' 张聚餐原图和分摊更新到原网址。凭证、备注和其他板块仅自己可见。</p>':''}
    <label>账本密码<input id="ownerPassword" type="password" inputmode="numeric" autocomplete="current-password" placeholder="输入密码" maxlength="128"></label>
    <p class="notice" id="loginFeedback" role="status">此浏览器会记住登录，换设备时再输入密码。</p>
-   <button class="primary" id="confirmLogin">${onPublish?'登录并继续':'登录并同步'}</button></div>`,'owner-login')
+   <button class="primary" id="confirmLogin">${onPublish?'登录并继续':count?'同步同事聚餐照':'登录并同步'}</button>${count?'<button class="ghost" id="privateOnly">仅同步个人账本</button>':''}</div>`,'owner-login')
   const input=$('#ownerPassword'),feedback=$('#loginFeedback'),submit=$('#confirmLogin')
+  let withPhotos=!!count
+  if(count)$('#privateOnly').onclick=()=>{if(!submit.disabled){withPhotos=false;submit.click();withPhotos=true}}
   input.focus()
   submit.onclick=async()=>{
    if(submit.disabled)return
-   const account=id
+   const account=id,sendPhotos=withPhotos
    if(!input.value){feedback.textContent='请输入账本密码。';input.focus();return}
    submit.disabled=true;feedback.textContent='正在登录…'
    try{
@@ -3606,7 +3654,7 @@ const personal=(()=>{
      await sharing.authorize(device.publish)
      if(active)await put(home,identity,device)
      await onPublish()
-    }else await connect(device)
+    }else await connect(device,sendPhotos)
    }catch(e){
     const message=e instanceof TypeError?'网络未连接，请稍后重试。':e.message
     if(modal.open&&submit.isConnected){feedback.textContent=message;input.select()}
@@ -3615,7 +3663,7 @@ const personal=(()=>{
   }
   input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();submit.click()}}
  }
- async function connect(device){
+ async function connect(device,sendPhotos=false){
   if(working||active)return
   if(unsaved())throw Error('请先保存当前修改，再连接。')
   status('正在连接个人账本…')
@@ -3625,7 +3673,7 @@ const personal=(()=>{
   if(unsaved())throw Error('请先保存当前修改，再连接。')
   await put(home,identity,device)
   if(device.account)try{localStorage.setItem('fanda-owner-account',device.account)}catch{}
-  if(desktop){await sharing.authorize(device.publish);await use(device);startSync()}
+  if(desktop){await sharing.authorize(device.publish);await use(device);if(sendPhotos)sharing.queuePhotos();startSync()}
   else{try{localStorage.setItem('fanda-paired-v1','yes')}catch{}location.replace('/edit?connected=1')}
  }
  async function prepare(){
@@ -3677,6 +3725,7 @@ const personal=(()=>{
  function done(){
   waiting=false;pending=false;conflict=null
   status('已同步 · '+summary(book))
+  if(desktop)sharing.publishPhotos?.()
   run.textContent='立即同步';run.className='ghost'
  }
  async function push(meta){
@@ -3827,6 +3876,7 @@ const personal=(()=>{
      await put(db,stateKey,{etag:remote.etag,rev:book.rev,refs:remote.refs});done();return
     }
     conflict={remote,meta,rev:book.rev}
+    if(desktop)sharing.cancelPhotos?.('两端都有修改，先核对版本，再同步同事聚餐照。')
     status('本机与云端都有修改，已暂停覆盖。',true)
     run.textContent='核对版本';run.className='primary';return
    }
@@ -3927,7 +3977,7 @@ const personal=(()=>{
    parent.postMessage('fanda-device-ready','*')
   }
  }
- return {start,prepare,changed,paired:()=>active,sending:()=>working&&pending,askPassword}
+ return {start,prepare,changed,paired:()=>active,sending:()=>working&&pending,askPassword,sharePhotos}
 })()
 async function start(){
  db=await openDB()
