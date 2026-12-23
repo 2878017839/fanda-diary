@@ -685,6 +685,11 @@ header:has(#journalTabs button:nth-child(6)) .tools .status{display:none}
 @media(min-width:1011px) and (max-width:1390px){.tools button .icon{display:none}}
 @media(min-width:1011px) and (max-width:1120px){.tools button{font-size:12px;padding-inline:4px}.top-actions{gap:4px}}
 @media(max-width:500px){#pub .pubFields{grid-template-columns:1fr}}
+#cloudBar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:0 0 12px;color:var(--green);font-size:14px}
+#cloudBar #cloudState{flex:1;min-width:185px}
+#cloudBar button{font-size:14px;min-height:32px;padding:5px 12px}
+#cloudBar[data-error] #cloudState{color:#9c4416}
+.together #cloudBar{display:none}
 </style>
 </head>
 <body>
@@ -712,6 +717,13 @@ header:has(#journalTabs button:nth-child(6)) .tools .status{display:none}
  <button id="viewMode" class="primary" data-act="view" data-icon="play" aria-pressed="false">一起看</button>
  </div>
 </header>
+<div id="cloudBar">
+ <span id="cloudState" role="status">正在读取账本…</span>
+ <button id="cloudRun" class="primary" hidden>连接个人账本</button>
+ <button id="cloudWeb" class="ghost" hidden>打开网页版</button>
+ <button id="cloudOther" class="tiny" hidden>查看本机副本</button>
+ <input type="file" id="cloudFile" accept=".txt" hidden>
+</div>
 <div id="banner" hidden role="alert"></div>
 <div class="between panel" id="originalSync" hidden style="margin-bottom:14px;padding:12px 16px;gap:10px;flex-wrap:wrap">
  <span id="syncNote" role="status">同事 · 4 顿饭 · 同步原图和个人分摊至原分享链接</span>
@@ -1207,9 +1219,9 @@ function check(b){
  return b
 }
 // Ledger metadata and original photo and receipt blobs are committed in one transaction.
-function openDB(){
+function openDB(name='fanda-desktop-202612-v1'){
  return new Promise((ok,no)=>{
-  const req=indexedDB.open('fanda-desktop-202612-v1',1)
+  const req=indexedDB.open(name,1)
   req.onupgradeneeded=()=>{req.result.createObjectStore('books');req.result.createObjectStore('photos')}
   req.onsuccess=()=>ok(req.result)
   req.onblocked=()=>no(Error('请关闭其他账本页面后重试。'))
@@ -1222,7 +1234,7 @@ function read(store,key){
   req.onsuccess=()=>ok(req.result);req.onerror=()=>no(req.error)
  })
 }
-async function store(next,extra=new Map()){
+async function store(next,extra=new Map(),received=null){
  if(busy)throw Error('正在保存，请稍候。')
  next.rev=book.rev+1
  check(next)
@@ -1243,10 +1255,12 @@ async function store(next,extra=new Map()){
      for(const k of oldKeys)if(!newKeys.has(k))images.delete(k)
      for(const [k,file] of extra)if(newKeys.has(k))images.put(file,k)
      books.put(next,'main')
+     if(received)books.put({...received,rev:next.rev},'cloud-state-v1')
     }catch(e){cause=e;tx.abort()}
    }
   })
   book=next;mountJournals();setText('#status','已保存到本机');banner('')
+  if(!received)personal.changed()
  }catch(e){setText('#status','保存失败');throw e}
  finally{busy=false}
 }
@@ -2577,7 +2591,7 @@ async function copyText(text){
   modal.querySelector('textarea').select()
  }
 }
-// A publisher profile stays outside the book and its backups. No network at app startup.
+// The publisher profile is kept outside backups. Sharing is distinct from owner sync.
 const sharing=(()=>{
  const endpoint='https://fanda-table-diary.stx2878017839.chatgpt.site' // FANDA_SHARE_ORIGIN
  const publisherHash='e9188b6ad6937ede4f091eb08c10aa4728fbf7c557cbc1b5d0d82c7467e8ec34' // FANDA_SHARE_HASH
@@ -2842,7 +2856,7 @@ const sharing=(()=>{
    if(quick&&rows.length===4&&rows.flatMap(m=>memoryOf(m).photos).length===5)await update(false)
   }
  }
- return {open,offerSync}
+ return {open,offerSync,endpoint,publisherHash,profile:()=>read('books',dbKey)}
 })()
 async function act(button){
  const {act,mode:periodMode,key,source}=button.dataset
@@ -2945,7 +2959,7 @@ document.addEventListener('focusin',e=>{
  if(e.target.matches('input.fee-input'))e.target.select()
 })
 window.addEventListener('beforeunload',e=>{
- if(busy||dirty||paused.size||changes.size||storyChanged()){e.preventDefault();e.returnValue=''}
+ if(busy||dirty||paused.size||changes.size||storyChanged()||personal.sending()){e.preventDefault();e.returnValue=''}
 })
 
 // The receipt editor never writes to the book. It can only resolve explicitly
@@ -3514,13 +3528,294 @@ $('#ribbon').addEventListener('click',()=>{
   else setTimeout(()=>{if(shown===report&&mid===selectedMeal&&!document.querySelector('dialog[open]'))postView.open()},310)
  }
 })
+// Personal sync uses its own encrypted index and original-size attachments.
+const personal=(()=>{
+ const desktop=location.protocol==='file:', origin=sharing.endpoint
+ const localOnly=!desktop&&new URLSearchParams(location.search).has('local')
+ const identity='personal-device-v1',stateKey='cloud-state-v1'
+ const pick=$('#cloudFile'),run=$('#cloudRun'),open=$('#cloudWeb'),other=$('#cloudOther')
+ const enc=new TextEncoder(),dec=new TextDecoder()
+ const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('')
+ const digest=s=>hash(enc.encode(s))
+ let home,access,key,active=false,working=false,pending=false,again=false,conflict=null,timer,child,waiting=false
+ function status(text,error=false){
+  $('#cloudBar').toggleAttribute('data-error',error)
+  setText('#cloudState',text)
+ }
+ const unsaved=()=>busy||dirty||draft?.id!=null||paused.size||changes.size||together||document.querySelector('dialog[open]')||$('#addName').value.trim()
+ const put=(database,name,value)=>new Promise((ok,no)=>{
+  const tx=database.transaction('books','readwrite')
+  tx.objectStore('books').put(value,name)
+  tx.oncomplete=ok;tx.onabort=()=>no(tx.error||Error('无法保存同步配置'))
+ })
+ async function derive(token){
+  if(!/^[a-f0-9]{64}$/.test(token)||await digest(token)!==sharing.publisherHash)throw Error('请选择原账本同目录的「发布密钥.txt」。')
+  const raw=await crypto.subtle.digest('SHA-256',enc.encode('fanda-private-data-v1:'+token))
+  return {auth:await digest('fanda-private-access-v1:'+token),key:await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt'])}
+ }
+ async function use(device){
+  access=device.auth;key=device.key
+  active=true
+ }
+ async function connect(device){
+  if(working||active)return
+  if(unsaved())throw Error('请先保存当前修改，再连接。')
+  status('正在连接个人账本…')
+  const response=await call('index',null,'',device.auth)
+  if(![200,404].includes(response.status))throw Error('连接失败，请检查密钥和网络。')
+  if(response.body)await response.body.cancel()
+  if(unsaved())throw Error('请先保存当前修改，再连接。')
+  await put(home,identity,device)
+  if(desktop){await use(device);startSync()}
+  else{try{localStorage.setItem('fanda-paired-v1','yes')}catch{}location.replace('/edit?connected=1')}
+ }
+ async function prepare(){
+  home=db
+  if(localOnly)return
+  let device=await read('books',identity)
+  if(!device&&desktop){
+   const profile=await sharing.profile()
+   if(profile?.token&&await digest(profile.token)===sharing.publisherHash){
+    device=await derive(profile.token)
+    await put(home,identity,device)
+   }
+  }
+  if(!device)return
+  await use(device)
+  if(!desktop){
+   db=await openDB('fanda-personal-v1')
+   try{localStorage.setItem('fanda-paired-v1','yes')}catch{}
+  }
+ }
+ async function call(resource,bytes=null,base='',auth=access){
+  const headers={'x-sync':auth}
+  if(base)headers['x-base']=base
+  const response=await fetch(origin+'/api/personal/'+resource,{
+   method:bytes?'POST':'GET',headers,body:bytes,cache:'no-store',credentials:'omit',
+   referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(bytes||resource!=='index'?90000:20000)
+  })
+  if(response.status===403)throw Error('同步身份未通过，请检查站点配置。')
+  if(response.status===413)throw Error('数据超过单次同步上限，请检查附件大小。')
+  if(response.status===409)throw Error('另一端刚有更新，正在重新核对。')
+  if(!response.ok&&response.status!==404)throw Error('暂时无法同步，本机记录已保留。')
+  return response
+ }
+ async function seal(bytes,name){
+  const iv=crypto.getRandomValues(new Uint8Array(12))
+  const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode(name)},key,bytes)
+  const result=new Uint8Array(12+cipher.byteLength)
+  result.set(iv);result.set(new Uint8Array(cipher),12)
+  return result
+ }
+ async function unseal(bytes,name){
+  return crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12),additionalData:enc.encode(name)},key,bytes.slice(12))
+ }
+ function summary(b){
+  const photos=b.meals.reduce((n,m)=>n+memoryOf(m).photos.length,0)
+  return b.meals.length+' 顿 · '+photos+' 张聚餐照 · '+(pics(b).length-photos)+' 张凭证'
+ }
+ function done(){
+  waiting=false;pending=false;conflict=null
+  status('已同步 · '+summary(book))
+  run.textContent='立即同步';run.className='ghost'
+ }
+ async function push(meta){
+  const snap=copy(book),refs={},names=pics(snap)
+  pending=true
+  for(const [i,k] of names.entries()){
+   if(meta.refs?.[k]){refs[k]=meta.refs[k];continue}
+   status('正在同步原图和凭证 '+(i+1)+' / '+names.length)
+   const file=await readPhoto(k)
+   const bytes=await seal(await file.arrayBuffer(),k)
+   const resource='img-'+await hash(bytes)
+   const res=await call(resource,bytes)
+   if(res.status!==204)throw Error('图片未传完，将自动重试。')
+   refs[k]={resource,type:file.type}
+  }
+  if(book.rev!==snap.rev){again=true;return}
+  const data=await seal(enc.encode(JSON.stringify({version:1,book:snap,refs})),'index')
+  const sent=await call('index',data,meta.etag||'new')
+  const tag=sent.headers.get('x-version')
+  if(!tag)throw Error('未收到云端版本确认。')
+  await put(db,stateKey,{etag:tag,rev:snap.rev,refs})
+  if(book.rev===snap.rev)done()
+  else again=true
+ }
+ async function remoteData(res){
+  const etag=res.headers.get('x-version')
+  const raw=await unseal(new Uint8Array(await res.arrayBuffer()),'index')
+  const data=JSON.parse(dec.decode(raw))
+  if(!etag||data.version!==1||!data.refs)throw Error('云端账本不完整，本机数据未变。')
+  return {book:check(data.book),etag,refs:data.refs}
+ }
+ async function pull(remote,meta){
+  const before=book.rev,extra=new Map(),names=pics(remote.book)
+  for(const [i,k] of names.entries()){
+   const ref=remote.refs[k]
+   if(!ref||!/^img-[a-f0-9]{64}$/.test(ref.resource)||!mediaTypes.includes(ref.type))throw Error('原图信息不完整，本机账本未变。')
+   if(meta.refs?.[k]?.resource===ref.resource&&(await read('photos',k)) instanceof Blob)continue
+   status('正在读取原图和凭证 '+(i+1)+' / '+names.length)
+   const res=await call(ref.resource),encrypted=new Uint8Array(await res.arrayBuffer())
+   if(!res.ok||'img-'+await hash(encrypted)!==ref.resource)throw Error('图片校验失败，未替换本机账本。')
+   const blob=new Blob([await unseal(encrypted,k)],{type:ref.type})
+   await validateImage(blob)
+   extra.set(k,blob)
+  }
+  if(before!==book.rev||unsaved()){status('云端有更新，完成当前编辑后再同步。');return}
+  const prior=scope
+  $('#main').inert=true
+  try{
+   await store(remote.book,extra,{etag:remote.etag,refs:remote.refs})
+   scope=prior==='all'||spaces[prior]?prior:'all'
+   if(!before){mode='all';offset=0}
+   selectedMeal=null;albumKey='';lastPage=''
+   resetForm(null,scope==='all'?firstJournal():scope);render()
+   $('header').inert=false
+   done()
+  }finally{$('#main').inert=false}
+ }
+ async function sync(){
+  if(!active)return
+  if(working){again=true;return}
+  working=true;run.disabled=true
+  try{
+   const meta=(await read('books',stateKey))||{rev:0,etag:'',refs:{}}
+   if(((await read('books','main'))?.rev||0)!==book.rev){
+    status('另一个标签页已更新，保存草稿后请刷新。',true);return
+   }
+   const res=await call('index',null,meta.etag)
+   if(res.status===404){
+    if(meta.etag)throw Error('暂时找不到已连接的云端账本，本机记录已保留。')
+    if(!desktop||!book.meals.length){
+     waiting=true;status(desktop?'已连接 · 保存第一顿饭后自动同步':'已连接 · 等待原账本首次同步，完成后会自动显示')
+     return
+    }
+    return await push(meta)
+   }
+   if(res.status===204){
+    if(book.rev!==meta.rev)return await push(meta)
+    done();return
+   }
+   const remote=await remoteData(res)
+   if(book.rev!==meta.rev){
+    // A lost response after a successful commit must not produce a false conflict.
+    if(JSON.stringify({...book,rev:0})===JSON.stringify({...remote.book,rev:0})){
+     await put(db,stateKey,{etag:remote.etag,rev:book.rev,refs:remote.refs});done();return
+    }
+    conflict={remote,meta,rev:book.rev}
+    status('本机与云端都有修改，已暂停覆盖。',true)
+    run.textContent='核对版本';run.className='primary';return
+   }
+   if(unsaved()){status('云端有更新，完成当前编辑后再同步。');return}
+   await pull(remote,meta)
+  }catch(e){
+   status(e instanceof TypeError||e.name==='TimeoutError'?'网络未连通，本机已保留，稍后自动重试。':e.message,true)
+  }finally{
+   working=false;run.disabled=false
+   if(again){again=false;schedule()}
+  }
+ }
+ function schedule(){clearTimeout(timer);timer=setTimeout(sync,350)}
+ function changed(){
+  if(!active)return
+  pending=true;status('已存本机 · 正在同步…');schedule()
+ }
+ function compare(){
+  if(unsaved())return notify('请先完成当前编辑。')
+  const c=conflict
+  if(!c||c.rev!==book.rev)return sync()
+  dialog('两边都有修改',`<p>本机 · ${summary(book)}</p><p>云端 · ${summary(c.remote.book)}</p><p class="notice">选择要保留的整本记录。另一版会先下载为备份，未确认前不会覆盖。</p><div class="between"><button id="keepHere" class="ghost">保留本机版</button><button id="keepThere" class="primary">保留云端版</button></div>`)
+  for(const here of [true,false])$(here?'#keepHere':'#keepThere').onclick=async()=>{
+   if(working||book.rev!==c.rev)return
+   working=true
+   try{
+    if(here){
+     const images={}
+     for(const k of pics(c.remote.book)){
+      const ref=c.remote.refs[k],res=await call(ref.resource)
+      if(!res.ok)throw Error('无法备份云端图片，操作已取消。')
+      images[k]=await fileURL(new Blob([await unseal(new Uint8Array(await res.arrayBuffer()),k)],{type:ref.type}))
+     }
+     download(new Blob([JSON.stringify({type:'饭搭账本',book:c.remote.book,images})],{type:'application/json'}),'饭搭账本备份-云端-'+Date.now()+'.json')
+    }else await backup()
+    if(!confirm('确认已下载备份，并用'+(here?'本机':'云端')+'版本替换另一版？'))return
+    modal.close()
+    if(here)await push({...c.meta,etag:c.remote.etag})
+    else await pull(c.remote,c.meta)
+   }catch(e){status(e.message,true)}finally{working=false}
+  }
+ }
+ function startSync(){
+  status('正在核对云端账本…')
+  run.hidden=false;run.textContent='立即同步';run.className='ghost'
+  run.onclick=()=>conflict?compare():sync()
+  open.hidden=!desktop
+  if(!desktop){
+   other.hidden=false;other.onclick=()=>location.assign('/edit?local=1')
+   if(!book.rev){
+    $('#main').inert=true
+    $('header').inert=true
+    setText('#headline','正在连接你的个人账本')
+    setText('#storyContent','在原账本选择「首次同步并打开网页版」，这里会自动显示照片和凭证。')
+   }
+  }
+  open.onclick=()=>{
+   child=window.open(origin+'/edit#connect','_blank')
+   if(!child)status('浏览器未打开新窗口，请在网页版选择同一份发布密钥。',true)
+  }
+  window.addEventListener('online',schedule)
+  window.addEventListener('focus',schedule)
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()})
+  setInterval(()=>{if(!document.hidden&&!working&&!conflict)sync()},15000)
+  sync()
+ }
+ async function start(){
+  if(desktop){
+   window.addEventListener('message',event=>{
+    if(child&&event.source===child&&event.origin===origin&&event.data==='fanda-device-ready'&&active){
+     child.postMessage({type:'fanda-connect-v1',auth:access,key},origin);child=null
+    }
+   })
+  }
+  if(active){startSync();return}
+  if(localOnly){
+   status('本机副本 · 与个人云账本分开保留')
+   other.hidden=false;other.textContent='返回个人账本';other.onclick=()=>location.assign('/edit')
+   return
+  }
+  run.hidden=false
+  run.textContent=desktop?'首次同步并打开网页版':'连接个人账本'
+  status(desktop?'首次选择账本旁的「发布密钥.txt」，以后保存自动同步照片和凭证':'本机副本 · 选择「发布密钥.txt」连接个人账本，原记录会保留')
+  run.onclick=()=>pick.click()
+  pick.onchange=async()=>{
+   const file=pick.files[0];pick.value=''
+   if(!file)return
+   try{
+    const device=await derive(file.size<200?(await file.text()).trim():'')
+    await connect(device)
+    if(desktop&&active)open.click()
+   }catch(e){status(e.message,true)}
+  }
+  if(!desktop&&location.hash==='#connect'&&window.opener){
+   const parent=window.opener
+   window.addEventListener('message',event=>{
+    if(event.source!==parent||event.origin!=='null'||event.data?.type!=='fanda-connect-v1')return
+    window.opener=null
+    connect(event.data).catch(e=>status(e.message,true))
+   })
+   parent.postMessage('fanda-device-ready','*')
+  }
+ }
+ return {start,prepare,changed,paired:()=>active,sending:()=>working&&pending}
+})()
 async function start(){
  db=await openDB()
+ await personal.prepare()
  book=check((await read('books','main'))??fresh())
  mountJournals();resetForm();render()
  setText('#status',book.rev?'已保存到本机':'本机账本')
  $('#main').inert=false
- sharing.offerSync().catch(e=>console.warn(e.message))
+ personal.start().catch(fail)
  try{twist=drawEmblem();twist()}catch(e){console.warn('当前浏览器未启用动效。',e)}
 }
 start().catch(e=>{
