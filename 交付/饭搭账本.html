@@ -737,7 +737,7 @@ dialog.owner-login{width:min(390px,92vw)}
 <div id="banner" hidden role="alert"></div>
 <div class="between panel" id="originalSync" hidden style="margin-bottom:14px;padding:12px 16px;gap:10px;flex-wrap:wrap">
  <span id="syncNote" role="status">同事聚餐照和个人分摊</span>
- <button class="primary" id="syncWork" data-icon="camera">同步同事聚餐照</button>
+ <button class="ghost" id="syncWork" hidden>重试</button>
 </div>
 <main class="layout" id="main" inert>
 <section class="entry panel" id="entry">
@@ -1250,6 +1250,7 @@ async function store(next,extra=new Map(),received=null){
  check(next)
  const oldKeys=new Set(pics(book)),newKeys=new Set(pics(next))
  for(const k of newKeys)if(!oldKeys.has(k)&&!extra.has(k))throw Error('缺少图片，未保存。')
+ let teamChanged=false
  busy=true;setText('#status','正在保存…')
  try{
   await new Promise((resolve,reject)=>{
@@ -1265,11 +1266,13 @@ async function store(next,extra=new Map(),received=null){
      for(const k of oldKeys)if(!newKeys.has(k))images.delete(k)
      for(const [k,file] of extra)if(newKeys.has(k))images.put(file,k)
      books.put(next,'main')
+     if(!received&&personal.paired())teamChanged=sharing.queueChange(books,book,next)
      if(received)books.put({...received,rev:next.rev},'cloud-state-v1')
     }catch(e){cause=e;tx.abort()}
    }
   })
   book=next;mountJournals();setText('#status','已保存到本机');banner('')
+  if(teamChanged)sharing.markPending()
   if(!received)personal.changed()
  }catch(e){setText('#status','保存失败');throw e}
  finally{busy=false}
@@ -2760,7 +2763,7 @@ const sharing=(()=>{
   const key=coverKey(memo)
   return !key?[]:full?memo.photos.slice():[key]
  }
- async function request(action,id,token,code,clear){
+ async function request(action,id,token,code,clear,packOnly=false){
   const headers={'x-publish':token}
   let body
   if(action==='publish'){
@@ -2783,6 +2786,7 @@ const sharing=(()=>{
    if(chunks.length)headers['x-index-size']=String(index.size)
    body=new Blob([index,...chunks],{type:'application/octet-stream'})
    if(body.size>88*1024*1024)throw Error('原图和日记合计超过 88 MB，请缩短日期范围。')
+   if(packOnly)return {body,size:index.size}
   }
   const res=await fetch(endpoint+'/api/'+action+'/'+id,{method:'POST',body,headers,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(240000)})
   if(res.status===403)throw Error('发布身份已失效，请重新登录。')
@@ -2807,67 +2811,86 @@ const sharing=(()=>{
   profile.attachedWork=when
   await write(profile)
  }
- function workSet(){
-  const rows=book.meals.filter(m=>m.space==='work'&&m.ids.includes(0)&&m.ids.length>1)
+ const jobKey='team-outbox-v1',ackKey='team-ack-v1'
+ function workSet(source=book){
+  const rows=source.meals.filter(m=>m.space==='work'&&m.ids.includes(0)&&m.ids.length>1)
    .sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id)
   const photos=rows.flatMap(m=>memoryOf(m).photos)
   return {rows,photos}
  }
- let queued=null,uploading=false
- function offerSync(){
-  if(!endpoint||(location.protocol!=='file:'&&!personal.paired()))return
-  const panel=$('#originalSync'),button=$('#syncWork')
-  const {rows,photos}=workSet()
-  if(queued||uploading)return
-  panel.hidden=!photos.length||(typeof scope!=='undefined'&&scope!=='all'&&scope!=='work')
-  if(!photos.length)return
-  setText('#syncNote','同事 · '+rows.length+' 顿 · '+photos.length+' 张聚餐照和分摊，不含凭证和私人备注')
-  button.textContent='同步同事聚餐照'
-  button.disabled=false
-  button.onclick=()=>personal.sharePhotos().catch(fail)
+ // Compare only what coworkers are allowed to see.
+ function workView(source){
+  const {rows}=workSet(source)
+  if(!rows.length)return ''
+  const used=new Set(rows.flatMap(m=>m.ids))
+  const board=source.journals.find(j=>j.key==='work')
+  return JSON.stringify([board?.name,board?.theme,
+   source.people.filter(p=>used.has(p.id)).map(p=>[p.id,displayName(p)]),
+   rows.map(m=>[m.date,m.shop,m.total,m.ids,m.fixed,memoryOf(m).photos,coverKey(memoryOf(m))])])
  }
- function queuePhotos(){
-  const {rows,photos}=workSet()
-  if(!photos.length)return false
-  queued={rows:rows.map(m=>[m.date,m.shop,m.total]),photos}
-  $('#originalSync').hidden=false
-  $('#syncWork').disabled=true
-  setText('#syncNote','正在同步个人账本，完成后会更新同事链接。请保持页面打开。')
+ function queueChange(books,before,after,force=false){
+  if(!force&&workView(before)===workView(after))return false
+  books.put(crypto.randomUUID(),jobKey)
   return true
  }
- function cancelPhotos(message){
-  queued=null;uploading=false
-  $('#syncWork').disabled=false
-  setText('#syncNote',message)
+ let note='',retry=false,uploading=false
+ function offerSync(){
+  const panel=$('#originalSync'),button=$('#syncWork')
+  panel.hidden=!endpoint||!personal.paired()||(scope!=='all'&&scope!=='work')
+  if(panel.hidden)return
+  setText('#syncNote',note||'同事链接 · 保存后自动更新聚餐照和分摊')
+  button.hidden=!retry
+  button.textContent='重试'
+  button.disabled=uploading
+  button.onclick=()=>personal.retryTeam()
  }
- async function publishPhotos(){
-  if(!queued||uploading)return
+ function teamStatus(text,canRetry=false){
+  note=text;retry=canRetry;offerSync()
+ }
+ function markPending(){teamStatus('同事链接 · 等待同步照片和分摊')}
+ async function syncTeam(auth,base){
+  if(!base||uploading)return
+  const job=await read('books',jobKey)
+  if(!job||job===await read('books',ackKey))return
+  const rev=book.rev
+  const stable=async()=>book.rev===rev&&(await read('books','main'))?.rev===rev&&await read('books',jobKey)===job
+  if(!await stable())return
   uploading=true
-  const plan=queued
   try{
-   const profile=await read('books',dbKey)
-   if(!profile?.token)throw Error('请先在「发布」中登录，再同步同事聚餐照。')
-   await attachWorkLink(profile)
-   const old=profile.boards.work
-   const id=profile.work||hex(await digest('board.'+profile.token+'.work')).slice(0,32)
-   if(!old?.time||hex(await digest('verify.'+id+'.'+old.code))!=='96d40755672e0ed20ce5582719e9fc33fcba571735c6ed81a0ff01350557a2ac')throw Error('同事分享已变更，请在「发布」中确认，未覆盖原链接。')
+   teamStatus('同事链接 · 正在更新…')
+   const url=endpoint+'/api/personal/team'
+   const init={cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'}
+   const get=await fetch(url,{...init,headers:{'x-sync':auth},signal:AbortSignal.timeout(20000)})
+   if(get.status===404){teamStatus('同事链接 · 已停止分享，不会自动重新发布');return}
+   if(!get.ok)throw Error('暂时无法连接分享服务')
+   const {work,code,version}=await get.json()
+   if(!version||hex(await digest('verify.'+work+'.'+code))!=='96d40755672e0ed20ce5582719e9fc33fcba571735c6ed81a0ff01350557a2ac')throw Error('同事链接已变更，请核对分享设置')
+   if(!await stable())return
    const {rows,photos}=workSet()
-   if(!photos.length||plan.photos.some(k=>!photos.includes(k))||plan.rows.some(([d,s,t])=>!rows.some(m=>m.date===d&&m.shop===s&&m.total===t)))throw Error('同步时饭局有变化，请再点一次同步。')
-   if(old.time===1797577972951&&['2026-12-08','2026-12-15','2026-12-16','2026-12-17'].some(date=>!rows.some(m=>m.date===date)))throw Error('原分享中的饭局未找全，暂未替换。请从「发布」核对记录。')
-   if(photos.some(k=>book.meals.some(m=>m.pics.includes(k))))throw Error('聚餐照与凭证重叠，请先核对附件。')
-   const rev=book.rev,flags={all:true,together:true,photo:true,full:true,total:true,shares:true,story:false}
-   setText('#syncNote','正在更新同事链接 · '+photos.length+' 张聚餐原图…')
-   const data=await payload('work',rows,rows.at(-1).date,rows[0].date,flags)
-   if(data.files.length!==photos.length)throw Error('原图不完整，未覆盖同事链接。')
-   const current=await read('books',dbKey)
-   if(book.rev!==rev||(await read('books','main'))?.rev!==rev||JSON.stringify(current.boards.work)!==JSON.stringify(old))throw Error('饭局或发布设置有变化，请再点一次同步。')
-   await request('publish',id,profile.token,old.code,data)
-   current.boards.work={...old,opts:flags,time:Date.now()}
-   await write(current)
-   cancelPhotos('同事链接已更新 · '+rows.length+' 顿 · '+photos.length+' 张聚餐原图')
-   $('#syncWork').textContent='再次同步同事聚餐照'
-   notify('同事打开原网址，输入密码即可查看聚餐照。')
-  }catch(e){cancelPhotos(e instanceof TypeError?'网络未连通，请点击同步重试。':e.message)}
+   const receipts=new Set(book.meals.flatMap(m=>m.pics))
+   if(photos.some(k=>receipts.has(k)))throw Error('聚餐照与凭证重叠，请核对图片')
+   const flags={all:true,together:true,photo:true,full:true,total:true,shares:true,story:false}
+   const data=rows.length?await payload('work',rows,rows.at(-1).date,rows[0].date,flags):
+    {index:{title:'同事',theme:'work',time:Date.now(),meals:[],order:[]},files:[]}
+   if(data.files.length!==photos.length)throw Error('原图不完整')
+   const packed=await request('publish',work,null,code,data,true)
+   if(!await stable())return
+   const sent=await fetch(url,{...init,method:'POST',body:packed.body,headers:{
+    'x-sync':auth,'x-base':base,'x-team-base':version,'x-index-size':String(packed.size)
+   },signal:AbortSignal.timeout(240000)})
+   if(sent.status===404){teamStatus('同事链接 · 已停止分享，不会自动重新发布');return}
+   if(sent.status===409)throw Error('版本有变化，稍后自动重试')
+   if(sent.status!==204)throw Error('上传未确认，稍后自动重试')
+   // A later save has a distinct job ID. A late acknowledgement cannot clear it.
+   await new Promise((ok,no)=>{
+    const tx=db.transaction('books','readwrite')
+    tx.objectStore('books').put(job,ackKey)
+    tx.oncomplete=ok;tx.onabort=()=>no(tx.error)
+   })
+   if(await stable())teamStatus('同事链接已更新 · '+rows.length+' 顿 · '+photos.length+' 张聚餐照')
+  }catch(e){
+   if(job===await read('books',jobKey))teamStatus('同事链接待更新 · '+(e instanceof TypeError||e.name==='TimeoutError'?'网络未连通，稍后自动重试':e.message),true)
+  }finally{uploading=false;offerSync()}
  }
  async function open(selected=shareScope()){
   const profile=endpoint?await read('books',dbKey):{boards:{}}
@@ -2900,7 +2923,7 @@ const sharing=(()=>{
     <div class="pubFields">${options.map(([k,t])=>`<label><input type="checkbox" id="pub-${k}" ${opts[k]?'checked':''}>${t}</label>`).join('')}</div>
     <label class="flex" id="pubFullRow"><input type="checkbox" id="pubFull" ${opts.full!==false?'checked':''}>全部聚餐照原图，保留顺序和封面（取消则只发封面原图）</label>
     <details><summary>预览这次发布的内容</summary><div id="pubList"></div></details>
-    <p class="notice">仅含已保存的饭局。发票、私人备注、收款记录不上传。发布会替换原链接的全部内容，持有链接和口令的人均可查看。</p>
+    <p class="notice">${team?'同事网址已开启自动同步。手动选择仅对本次发布有效，下次保存同事饭局后会恢复全部同桌聚餐照和分摊。':'仅含已保存的饭局。发布会替换原链接的内容。'}发票、私人备注和收款记录不公开。</p>
    </div>
    <p id="pubMsg" role="status" aria-live="polite">${old&&!old.time?'上次操作未确认，请重试发布或停止分享。':''}</p>
    <div class="between"><button id="pubStop" class="danger">停止分享</button><button id="pubGo" class="primary" ${spaces[key]?'':'hidden'}>${old?.time?'更新原链接':'发布日记'}</button></div>
@@ -2982,7 +3005,7 @@ const sharing=(()=>{
     }
     await write(current)
     await open(key)
-    if(key==='work')$('#originalSync').hidden=true
+    if(key==='work')teamStatus(remove?'同事链接 · 已停止分享':'同事链接已更新 · 后续保存自动同步')
     $('#pubMsg').textContent=remove?'已停止分享，旧的分享链接已失效。':old?.time?'已更新，原链接继续有效。':'已发布，点「复制分享链接」即可分享。'
     modal.scrollTop=0
    }catch(e){msg.textContent=e instanceof TypeError||e.name==='TimeoutError'?'未收到站点确认，请检查网络后重试。':e.message}
@@ -2993,7 +3016,7 @@ const sharing=(()=>{
    go.onclick=()=>update(false)
   }
  }
- return {open,offerSync,workSet,queuePhotos,publishPhotos,cancelPhotos,authorize,endpoint,publisherHash,profile:()=>read('books',dbKey)}
+ return {open,offerSync,workSet,queueChange,jobKey,markPending,syncTeam,teamStatus,uploading:()=>uploading,authorize,endpoint,publisherHash,profile:()=>read('books',dbKey)}
 })()
 async function act(button){
  const {act,mode:periodMode,key,source}=button.dataset
@@ -3714,12 +3737,7 @@ const personal=(()=>{
   raw.fill(0)
   return {auth:result.auth,key,publish:result.publish,account}
  }
- async function sharePhotos(){
-  if(unsaved())return notify('请先保存当前修改，再同步同事聚餐照。')
-  if(!active)return askPassword()
-  if(!(await sharing.profile()))return askPassword(()=>sharePhotos())
-  if(sharing.queuePhotos())sync()
- }
+ function retryTeam(){return conflict?compare():sync()}
  async function askPassword(onPublish=null){
   if(!onPublish&&unsaved())return notify('请先保存当前修改，再登录。')
   let id=accountId()
@@ -3775,7 +3793,11 @@ const personal=(()=>{
   if(unsaved())throw Error('请先保存当前修改，再连接。')
   await put(home,identity,device)
   if(device.account)try{localStorage.setItem('fanda-owner-account',device.account)}catch{}
-  if(desktop){await sharing.authorize(device.publish);await use(device);if(sendPhotos)sharing.queuePhotos();startSync()}
+  if(desktop){
+   await sharing.authorize(device.publish);await use(device)
+   if(sendPhotos)await put(db,sharing.jobKey,crypto.randomUUID())
+   sharing.offerSync();startSync()
+  }
   else{try{localStorage.setItem('fanda-paired-v1','yes')}catch{}location.replace('/edit?connected=1')}
  }
  async function prepare(){
@@ -3824,10 +3846,10 @@ const personal=(()=>{
   const photos=b.meals.reduce((n,m)=>n+memoryOf(m).photos.length,0)
   return b.meals.length+' 顿 · '+photos+' 张聚餐照 · '+(pics(b).length-photos)+' 张凭证'
  }
- function done(){
+ async function done(tag){
   waiting=false;pending=false;conflict=null
   status('已同步 · '+summary(book))
-  sharing.publishPhotos?.()
+  await sharing.syncTeam?.(access,tag)
   run.textContent='立即同步';run.className='ghost'
  }
  async function push(meta){
@@ -3849,7 +3871,7 @@ const personal=(()=>{
   const tag=sent.headers.get('x-version')
   if(!tag)throw Error('未收到云端版本确认。')
   await put(db,stateKey,{etag:tag,rev:snap.rev,refs})
-  if(book.rev===snap.rev)done()
+  if(book.rev===snap.rev)await done(tag)
   else again=true
  }
  async function remoteData(res){
@@ -3937,7 +3959,7 @@ const personal=(()=>{
    selectedMeal=null;albumKey='';lastPage=''
    resetForm(null,scope==='all'?firstJournal():scope);render()
    $('header').inert=false
-   if(merge){pending=true;again=true}else done()
+   if(merge){pending=true;again=true}else await done(remote.etag)
   }finally{$('#main').inert=false}
  }
  async function sync(){
@@ -3965,7 +3987,7 @@ const personal=(()=>{
    }
    if(res.status===204){
     if(book.rev!==meta.rev||meta.needsPush)return await push(meta)
-    done();return
+    await done(meta.etag);return
    }
    const remote=await remoteData(res)
    if(desktop&&!meta.etag&&book.meals.length&&remote.book.fromWorkShare){
@@ -3975,10 +3997,10 @@ const personal=(()=>{
    if(book.rev!==meta.rev||meta.needsPush){
     // A lost response after a successful commit must not produce a false conflict.
     if(JSON.stringify({...book,rev:0})===JSON.stringify({...remote.book,rev:0})){
-     await put(db,stateKey,{etag:remote.etag,rev:book.rev,refs:remote.refs});done();return
+     await put(db,stateKey,{etag:remote.etag,rev:book.rev,refs:remote.refs});await done(remote.etag);return
     }
     conflict={remote,meta,rev:book.rev}
-    sharing.cancelPhotos?.('两端都有修改，先核对版本，再同步同事聚餐照。')
+    sharing.teamStatus?.('同事链接暂停更新 · 请先核对两个版本')
     status('本机与云端都有修改，已暂停覆盖。',true)
     run.textContent='核对版本';run.className='primary';return
    }
@@ -4066,7 +4088,7 @@ const personal=(()=>{
   }
   run.hidden=false
   run.textContent='密码登录'
-  status('登录后自动同步照片和凭证')
+  status('登录后自动同步账本，同事链接只展示聚餐照和分摊')
   run.onclick=()=>askPassword()
   if(desktop&&accountId())askPassword()
   if(!desktop&&location.hash==='#connect'&&window.opener){
@@ -4079,7 +4101,7 @@ const personal=(()=>{
    parent.postMessage('fanda-device-ready','*')
   }
  }
- return {start,prepare,changed,paired:()=>active,sending:()=>working&&pending,askPassword,sharePhotos}
+ return {start,prepare,changed,paired:()=>active,sending:()=>working&&pending||!!sharing.uploading?.(),askPassword,retryTeam}
 })()
 async function start(){
  db=await openDB()
