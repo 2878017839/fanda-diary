@@ -311,7 +311,11 @@ header{position:relative}
 #editStory{background:#f9edd3;color:#764c1f;font-weight:550;padding:6px 10px}
 #editStory:hover{background:#ffdf9e}
 #editStory .icon{width:15px}
-#film{gap:0}
+#film{gap:0;flex-wrap:wrap}
+#film .receipt-tag{display:inline-flex;align-items:center;gap:4px;color:var(--green);font-size:13px;font-weight:600}
+#film .receipt-tag svg{width:15px;height:15px}
+#film button.is-receipt:before{border-radius:2px;background:transparent;border:1px solid #967545}
+#film button.is-receipt[aria-pressed=true]:before{background:var(--green);border-color:var(--green)}
 #film button{width:21px;min-height:30px;padding:0}
 #film button:before{content:"";width:7px;height:7px;border-radius:30px;background:#cebfa4;transition:width .25s,background-color .25s}
 #film button[aria-pressed=true]:before{width:16px;background:var(--green)}
@@ -731,7 +735,7 @@ header:has(#journalTabs button:nth-child(6)) .tools .status{display:none}
  </div>
  <button class="memory-button" data-act="write" data-icon="camera"><span id="draftCaption">添加照片和小记</span><span data-icon="next"></span></button>
  <div class="extras">
-  <button id="drop" class="attachment" title="添加凭证，可拖入图片或按 Ctrl+V 粘贴" data-act="choose" data-icon="receipt">添加凭证</button>
+  <button id="drop" class="attachment" title="保存后自动显示在本餐日记卡片，仅记账时可见。可拖入图片或按 Ctrl+V 粘贴" data-act="choose" data-icon="receipt">添加凭证</button>
   <input id="files" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
   <input id="note" maxlength="180" aria-label="个人备注" placeholder="个人备注">
  </div>
@@ -1917,10 +1921,19 @@ function turnPage(step){
  selectedMeal=rows[(index-step+rows.length)%rows.length].m.id
  renderJournal(step);twist(step)
 }
+// Receipts are a view over the original attachments, never part of shared memory.
+function cardPhotos(m){
+ const photos=memoryOf(m).photos
+ return together||!m?.pics?.length?photos:photos.concat(m.pics)
+}
+function cardPhotoName(m,key){
+ const i=m?.pics.indexOf(key)??-1
+ return i>=0?'凭证 '+(i+1):'聚餐照 '+(memoryOf(m).photos.indexOf(key)+1)
+}
 function chooseSnap(i){
  if(photoIndex===i)return
  const m=meal(selectedMeal),direction=i>photoIndex?1:-1
- if(!m||!memoryOf(m).photos[i])return
+ if(!m||!cardPhotos(m)[i])return
  photoIndex=i;drawCover(m,direction)
 }
 function revealCover(direction){
@@ -1931,10 +1944,15 @@ function revealCover(direction){
  {transform:'rotate(-3deg)'}],620)
 }
 async function drawCover(m,direction=0){
- const frame=$('#paperCover'),zoom=$('#zoomCover'),film=$('#film'),keys=memoryOf(m).photos
+ const frame=$('#paperCover'),zoom=$('#zoomCover'),film=$('#film'),keys=cardPhotos(m)
  if(photoIndex>=keys.length)photoIndex=coverIndex(memoryOf(m))
  const request=++coverRequest,key=keys[photoIndex]
- film.innerHTML=keys.length<2?'':keys.map((k,i)=>`<button data-act="pickSnap" data-id="${i}" aria-label="第 ${i+1} 张聚餐照" aria-pressed="${i===photoIndex}"></button>`).join('')+`<small>${photoIndex+1} / ${keys.length}</small>`
+ const receipt=!!key&&m.pics.includes(key)
+ const name=key?cardPhotoName(m,key):''
+ zoom.title='放大查看'+name
+ zoom.setAttribute('aria-label',zoom.title)
+ const tag=receipt?`<span class="receipt-tag" title="凭证只在记账时显示，不随日记分享">${icon('receipt')}凭证</span>`:''
+ film.innerHTML=tag+(keys.length<2?'':keys.map((k,i)=>`<button class="${m.pics.includes(k)?'is-receipt':''}" data-act="pickSnap" data-id="${i}" title="${cardPhotoName(m,k)}" aria-label="${cardPhotoName(m,k)}" aria-pressed="${i===photoIndex}"></button>`).join('')+`<small>${photoIndex+1} / ${keys.length}</small>`)
  if(albumKey!==key||!key){
   if(albumURL)URL.revokeObjectURL(albumURL)
   albumKey='';albumURL='';zoom.hidden=true
@@ -1965,7 +1983,7 @@ async function drawCover(m,direction=0){
    }
   }
  }
- if(key&&frame.querySelector('img'))frame.querySelector('img').alt=m.shop+' · 聚餐照 '+(photoIndex+1)
+ if(key&&frame.querySelector('img'))frame.querySelector('img').alt=m.shop+' · '+name
  if(direction)revealCover(direction)
 }
 function renderJournal(direction=0){
@@ -1973,7 +1991,7 @@ function renderJournal(direction=0){
  $('#timeStamp').getAnimations().forEach(a=>a.cancel())
  const {rows,columns}=report,n=rows.length
  const places=new Set(rows.map(r=>r.m.shop)).size
- const count=rows.reduce((v,r)=>v+memoryOf(r.m).photos.length,0)
+ const count=rows.reduce((v,r)=>v+cardPhotos(r.m).length,0)
  const headline=$('#headline'),highlights=$('#highlights')
  const previous=headline.textContent
  const welcome={all:'今天，和谁一起吃？',work:'今天，和同事吃点什么？',friends:'这次，约哪家？',love:'今天，我们吃什么？'}
@@ -1987,7 +2005,7 @@ function renderJournal(direction=0){
  const i=Math.max(0,rows.findIndex(r=>r.m.id===selectedMeal))
  const m=rows[i]?.m
  selectedMeal=m?.id??null
- const page=[selectedMeal,...range,scope,together,coverKey(memoryOf(m)),...memoryOf(m).photos].join('|')
+ const page=[selectedMeal,...range,scope,together,coverKey(memoryOf(m)),...cardPhotos(m)].join('|')
  if(lastPage!==page){
   if(lastPage&&!direction)direction=1
   lastPage=page;photoIndex=coverIndex(memoryOf(m))
@@ -2423,16 +2441,17 @@ async function saveCover(mid,key,button,request){
  }
 }
 async function showPhoto(keys,i=0,temporary=false,mid=null){
- const memory=mid!==null
+ const fromCard=mid!==null
+ const memory=fromCard&&memoryOf(meal(mid)).photos.includes(keys[i])
  if((together&&!memory)||!keys[i])return
  const key=keys[i],request=++galleryRequest,label=memory?'聚餐照':'凭证'
  const url=temporary?draftPhotos.get(key)?.url:URL.createObjectURL(await readPhoto(key))
  if(!url)return
- if(request!==galleryRequest||(!memory&&together)||(memory&&mid!==selectedMeal)){if(!temporary)URL.revokeObjectURL(url);return}
+ if(request!==galleryRequest||(!memory&&together)||(fromCard&&mid!==selectedMeal)){if(!temporary)URL.revokeObjectURL(url);return}
  dialog(label+' '+(i+1)+' / '+keys.length,`<img alt="${label}" src="${url}">
  <div class="between bottom"><button data-act="picPrev" ${i?'':'disabled'}>上一张</button><a href="${url}" download="${label}-${i+1}">保存图片</a><button data-act="picNext" ${i<keys.length-1?'':'disabled'}>下一张</button></div>`,'photo')
  if(!temporary)modal.addEventListener('close',()=>URL.revokeObjectURL(url),{once:true})
- if(memory&&!together&&keys.length>1){
+ if(memory&&!together&&memoryOf(meal(mid)).photos.length>1){
   const button=document.createElement('button')
   button.id='setCover';button.className='cover-pick';button.setAttribute('aria-live','polite')
   showCoverStatus(button,key===coverKey(memoryOf(meal(mid))))
@@ -2868,7 +2887,7 @@ async function act(button){
    return
   case 'older':case 'newer':return turnPage(act==='older'?-1:1)
   case 'pickSnap':return chooseSnap(id)
-  case 'openSnap':return showPhoto(memoryOf(meal(selectedMeal)).photos,photoIndex,false,selectedMeal)
+  case 'openSnap':return showPhoto(cardPhotos(meal(selectedMeal)),photoIndex,false,selectedMeal)
   case 'showStory':
    modal.close();selectedMeal=id;renderJournal(1);$('#album').scrollIntoView({block:'nearest'});return
   case 'copyShares':return copyShares()
@@ -3511,4 +3530,3 @@ start().catch(e=>{
 </script>
 </body>
 </html>
-
