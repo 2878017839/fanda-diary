@@ -3574,9 +3574,16 @@ const personal=(()=>{
   raw.fill(0)
   return {auth:result.auth,key,publish:result.publish,account}
  }
- function askPassword(onPublish=null){
+ async function askPassword(onPublish=null){
   if(!onPublish&&unsaved())return notify('请先保存当前修改，再登录。')
-  const id=accountId()
+  let id=accountId()
+  if(!id&&active&&onPublish){
+   try{
+    const response=await call('identity')
+    if(response.ok)id=await response.text()
+    if(!/^[a-f0-9]{32}$/.test(id))throw Error()
+   }catch{return notify('暂时无法核实发布权限，请检查网络后重试。')}
+  }
   if(!id){dialog('连接个人账本','<p class="notice">请在自己的电脑上打开原账本，登录后点「打开网页版」连接此浏览器。同事可以直接在首页查看已分享的饭局。</p><a href="/" class="ghost">返回同事日记</a>','owner-login');return}
   dialog('登录饭搭日记',`<div class="owner-fields">
    <label>账本密码<input id="ownerPassword" type="password" inputmode="numeric" autocomplete="current-password" placeholder="输入密码" maxlength="128"></label>
