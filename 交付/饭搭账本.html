@@ -3648,7 +3648,55 @@ const personal=(()=>{
   if(!etag||data.version!==1||!data.refs)throw Error('云端账本不完整，本机数据未变。')
   return {book:check(data.book),etag,refs:data.refs}
  }
- async function pull(remote,meta){
+ // Preserve the original IDs on the desktop. Reassign IDs only for genuinely new web meals.
+ function addWebMeals(original,web){
+  const result=copy(original),known=new Set(pics(result))
+  const mapPerson=(id,space)=>{
+   if(!id)return 0
+   const name=web.people.find(p=>p.id===id).name
+   let person=result.people.find(p=>p.space===space&&p.name===name)
+   if(!person){person={id:nextId(result.people),space,name};result.people.push(person)}
+   return person.id
+  }
+  for(const row of web.meals){
+   const matches=result.meals.filter(m=>m.space===row.space&&m.date===row.date&&m.shop.trim()===row.shop.trim())
+   if(matches.length){
+    if(matches.length===1&&matches[0].total===row.total){
+     const target=matches[0]
+     target.memory??={text:'',photos:[]}
+     for(const [to,from] of [[target.pics,row.pics],[target.memory.photos,memoryOf(row).photos]]){
+      for(const k of from)if(!known.has(k)&&to.length<5){to.push(k);known.add(k)}
+     }
+     if(!target.memory.text)target.memory.text=memoryOf(row).text
+    }
+    continue
+   }
+   if(!result.journals.some(j=>j.key===row.space))continue
+   const m=copy(row)
+   m.id=nextId(result.meals)
+   m.ids=m.ids.map(id=>mapPerson(id,m.space))
+   for(const prop of ['fixed','paid'])m[prop]=Object.fromEntries(Object.entries(m[prop]).map(([id,v])=>[mapPerson(Number(id),m.space),v]))
+   result.meals.push(m)
+  }
+  result.meals.sort((a,b)=>b.date.localeCompare(a.date))
+  return check(result)
+ }
+ async function fromBrowser(){
+  if(desktop||book.rev||!home)return null
+  const readOld=(store,id)=>new Promise((ok,no)=>{
+   const req=home.transaction(store).objectStore(store).get(id)
+   req.onsuccess=()=>ok(req.result);req.onerror=()=>no(req.error)
+  })
+  const prev=await readOld('books','main')
+  if(!prev?.fromWorkShare||prev.rev<2)return null
+  const images=new Map()
+  for(const k of pics(check(prev))){
+   const file=await readOld('photos',k)
+   await validateImage(file);images.set(k,file)
+  }
+  return {book:prev,images}
+ }
+ async function pull(remote,meta,merge=false){
   const before=book.rev,extra=new Map(),names=pics(remote.book)
   for(const [i,k] of names.entries()){
    const ref=remote.refs[k]
@@ -3661,17 +3709,24 @@ const personal=(()=>{
    await validateImage(blob)
    extra.set(k,blob)
   }
+  const previous=await fromBrowser()
+  if(merge)remote.book=addWebMeals(book,remote.book)
+  else if(previous){
+   remote.book=addWebMeals(remote.book,previous.book)
+   for(const [k,file] of previous.images)if(!extra.has(k))extra.set(k,file)
+   merge=true
+  }
   if(before!==book.rev||unsaved()){status('云端有更新，完成当前编辑后再同步。');return}
   const prior=scope
   $('#main').inert=true
   try{
-   await store(remote.book,extra,{etag:remote.etag,refs:remote.refs})
+   await store(remote.book,extra,{etag:remote.etag,refs:remote.refs,needsPush:merge})
    scope=prior==='all'||spaces[prior]?prior:'all'
    if(!before){mode='all';offset=0}
    selectedMeal=null;albumKey='';lastPage=''
    resetForm(null,scope==='all'?firstJournal():scope);render()
    $('header').inert=false
-   done()
+   if(merge){pending=true;again=true}else done()
   }finally{$('#main').inert=false}
  }
  async function sync(){
@@ -3686,18 +3741,27 @@ const personal=(()=>{
    const res=await call('index',null,meta.etag)
    if(res.status===404){
     if(meta.etag)throw Error('暂时找不到已连接的云端账本，本机记录已保留。')
-    if(!desktop||!book.meals.length){
+    const previous=await fromBrowser()
+    if(previous&&!book.rev&&!unsaved()){
+     await store(previous.book,previous.images,{etag:'',refs:{},needsPush:true})
+     mode='all';offset=0;resetForm(null,firstJournal());render();$('#main').inert=false;$('header').inert=false
+    }
+    if((!desktop&&!book.fromWorkShare)||!book.meals.length){
      waiting=true;status(desktop?'已连接 · 保存第一顿饭后自动同步':'已连接 · 等待原账本首次同步，完成后会自动显示')
      return
     }
     return await push(meta)
    }
    if(res.status===204){
-    if(book.rev!==meta.rev)return await push(meta)
+    if(book.rev!==meta.rev||meta.needsPush)return await push(meta)
     done();return
    }
    const remote=await remoteData(res)
-   if(book.rev!==meta.rev){
+   if(desktop&&!meta.etag&&book.meals.length&&remote.book.fromWorkShare){
+    if(unsaved()){status('完成当前编辑后将合并网页版新增记录。');return}
+    return await pull(remote,meta,true)
+   }
+   if(book.rev!==meta.rev||meta.needsPush){
     // A lost response after a successful commit must not produce a false conflict.
     if(JSON.stringify({...book,rev:0})===JSON.stringify({...remote.book,rev:0})){
      await put(db,stateKey,{etag:remote.etag,rev:book.rev,refs:remote.refs});done();return
