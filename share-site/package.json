@@ -4,8 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "node server.mjs",
-    "build": "bash scripts/build.sh",
+    "build": "node scripts/build.mjs",
     "validate": "node scripts/validate-artifact.mjs"
   }
 }
-

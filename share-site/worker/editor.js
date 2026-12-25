@@ -1,0 +1,3280 @@
+
+'use strict';
+
+function period(day,mode,offset=0){
+ const d=new Date(day+'T12:00:00Z')
+ const iso=()=>d.toISOString().slice(0,10)
+ if(mode==='week') d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7+7*offset)
+ else d.setUTCMonth(d.getUTCMonth()+offset,1)
+ const from=iso()
+ if(mode==='week') d.setUTCDate(d.getUTCDate()+6)
+ else d.setUTCMonth(d.getUTCMonth()+1,0)
+ return [from,iso()]
+}
+function cents(value){
+ const s=String(value).trim()
+ if(!/^\d{1,7}(\.\d{0,2})?$/.test(s))return NaN
+ return Math.round(Number(s)*100)
+}
+
+
+
+const cash=n=>(n/100).toFixed(2)
+const sum=(rows,key)=>rows.reduce((v,r)=>v+r[key],0)
+function split(total,ids){
+ // Allocate leftover cents in selection order.
+ return ids.map((id,i)=>({id,fee:Math.floor(total/ids.length)+(i<total%ids.length?1:0)}))
+}
+// A saved override is an amount in cents for this meal only. Old meals have
+// no overrides. Split only the remaining cents in original selection order.
+function allocate(total,ids,fixed={}){
+ if(!ids.length)return {error:'请至少勾选一位参与人'}
+ if(!Number.isSafeInteger(total)||total<=0)return {error:'请输入大于零的金额，最多两位小数'}
+ if(total<ids.length)return {error:'金额太小，无法按人数分摊'}
+ if(!fixed||typeof fixed!=='object'||Array.isArray(fixed))return {error:'指定金额格式有误'}
+ let rest=total
+ for(const [key,fee] of Object.entries(fixed)){
+  if(String(Number(key))!==key||!ids.includes(Number(key)))return {error:'本次参与人已变更'}
+  if(!Number.isSafeInteger(fee)||fee<0)return {error:'金额不能为负，最多两位小数'}
+  rest-=fee
+ }
+ if(rest<0)return {error:'超出本餐总额 ¥'+cash(-rest)+'，请调低指定金额'}
+ const automatic=ids.filter(id=>fixed[id]===undefined)
+ if(!automatic.length&&rest)return {error:'还有 ¥'+cash(rest)+' 未分配，请修改金额或恢复一人平摊'}
+ const even=new Map(split(rest,automatic).map(s=>[s.id,s.fee]))
+ const shares=ids.map(id=>({
+  id,manual:!even.has(id),fee:even.has(id)?even.get(id):fixed[id]
+ }))
+ return {shares,rest,auto:automatic.length,remainder:automatic.length?rest%automatic.length:0,error:''}
+}
+
+
+const $=selector=>document.querySelector(selector)
+const $$=selector=>Array.from(document.querySelectorAll(selector))
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const yuan=c=>'¥'+cash(c)
+const dateText=d=>d.replace(/-/g,'.')
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
+const validDay=s=>typeof s==='string'&&/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s
+const copy=o=>JSON.parse(JSON.stringify(o))
+const priceFields=entries=>Object.fromEntries(Object.entries(entries).map(([k,v])=>[k,cash(v)]))
+const inCents=entries=>Object.fromEntries(Object.entries(entries).map(([k,v])=>[k,cents(v)]))
+const asList=s=>s.split(/[、，,;；\s]+/).map(v=>v.trim()).filter(Boolean)
+const setText=(sel,v)=>{$(sel).textContent=v}
+const icons={
+ star:'<path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.9-6.2-3.3-6.2 3.3L7 14.2 2 9.3l6.9-1Z"/>',
+ plus:'<path d="M5 12h14M12 5v14"/>',
+ more:'<g fill="currentColor" stroke="none"><circle cx="4.5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19.5" cy="12" r="2"/></g>',
+ top:'<path d="M4 4h16M6 14l6-6 6 6m-6-6v13"/>',
+ home:'<path d="m2.5 11 8-7a2.2 2.2 0 0 1 3 0l8 7M5 9v10a2 2 0 0 0 2 2h3v-7h4v7h3a2 2 0 0 0 2-2V9"/>',
+ flower:'<path d="M15.6 8.1c6.6-2.7 8.6 6.4 1.4 6.8 4.3 6.1-4.5 9.2-5 2.6-1.6 6.6-9.3 3.3-5.2-2.7-7-.3-5.1-9.6 1.6-6.7-1.1-7.4 8.3-7.4 7.2 0Z"/><circle cx="12" cy="12.3" r="1.9"/>',
+ orbit:'<circle cx="12" cy="12" r="7.6"/><path d="M18.5 7.6c6-1.4 4.4 2.1-4.9 6.2S-1.8 18 4.9 12"/><circle cx="19" cy="4" r=".7"/>',
+ book:'<path d="M12 6c-3-2-6-2-10-1v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1Zm0 0v14"/>',
+ cup:'<path d="M3 9h14v4a7 7 0 0 1-14 0ZM17 10h1a3 3 0 1 1 0 6h-1M7 6Q5 4 7 2m4 4q-2-2 0-4M2 21h18"/>',
+ clink:'<path d="m4 5 5-1 2 8a3.5 3.5 0 0 1-7 1ZM2 21l7-1m-3 .5 1-4M20 5l-5-1-2 8a3.5 3.5 0 0 0 7 1Zm2 16-7-1m3 .5-1-4M4 10l6-1m4 0 6 1"/>',
+ heart:'<path d="M12 21 3.5 12.4A5.6 5.6 0 0 1 12 5a5.6 5.6 0 0 1 8.5 7.4Z"/>',
+ shuffle:'<path d="M3 6h2c5 0 8 12 13 12h3m-3-3 3 3-3 3M3 18h2c1.7 0 3.3-1.5 4.7-3.4m4.6-5.2C15.7 7.5 17 6 19 6h2m-3-3 3 3-3 3"/>',
+ envelope:'<rect x="2.5" y="4.5" width="19" height="15" rx="3"/><path d="m3 7 8 6q1 1 2 0l8-6M3 18l6-6m6 0 6 6"/>',
+ play:'<path d="m8 5 11 7-11 7Z" fill="currentColor"/>',
+ camera:'<path d="M4 6h3l2-3h6l2 3h3a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/>',
+ calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M8 15h3"/>',
+ bowl:'<path d="M3 12h18a9 8 0 0 1-18 0ZM9 21h6M8 9q-2-2 0-4M12 9q-2-2 0-4m3 4 6-6m-3 7 5-4"/>',
+ pen:'<path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M17 3l4 4-10 10-5 1 1-5Z"/>',
+ people:'<circle cx="9" cy="7" r="4"/><path d="M2 21v-2a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v2M16 3a4 4 0 0 1 0 8m2 4q4 1 4 6"/>',
+ download:'<path d="M4 15v5h16v-5M12 3v12m-5-5 5 5 5-5"/>',
+ upload:'<path d="M4 15v5h16v-5M12 15V3M7 8l5-5 5 5"/>',
+ picture:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m3 18 5-5 3 3 5-6 5 6"/>',
+ prev:'<path d="m15 5-7 7 7 7"/>',next:'<path d="m9 5 7 7-7 7"/>',
+ copy:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/>',
+ receipt:'<path d="M5 3h14v18l-3-2-4 2-4-2-3 2ZM9 8h6m-6 4h4"/>',
+ eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+ trash:'<path d="M3 6h18M9 6V3h6v3m-9 0 1 15h10l1-15m-8 4v7m4-7v7"/>'
+}
+const icon=name=>`<svg class="icon" aria-hidden="true" viewBox="0 0 24 24">${icons[name]}</svg>`
+$$('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon)))
+let timer
+function notify(msg,publicMessage=false){
+ if(together&&!publicMessage)return
+ const t=$('#toast'),host=accounts.open?accounts:document.body
+ host.append(t)
+ t.textContent=msg;t.hidden=false;clearTimeout(timer);timer=setTimeout(()=>t.hidden=true,2800)
+}
+function banner(msg){setText('#banner',msg);$('#banner').hidden=!msg}
+function fail(e){
+ console.error(e)
+ const msg=e.name==='QuotaExceededError'?'浏览器空间不足，本次没有保存，请先备份。':e.message||'操作失败，请重试。'
+ if(editor.open)setText('#snapError',msg);else if(modal.open||accounts.open||journalPanel.open)alert(msg);else banner(msg)
+}
+// Identity 0 is the same payer in every existing meal. No IDs or transactions change.
+const OWNER='邵天祥'
+// The payer is shared. Every other member belongs to exactly one journal.
+// Stable keys tie a meal to its roster. Changing the title or ribbon never re-keys a meal.
+const presets=[
+ {key:'work',name:'同事',theme:'work'},
+ {key:'friends',name:'朋友',theme:'friends'},
+ {key:'love',name:'对象',theme:'love'}
+]
+const themes={
+ home:{name:'小屋',icon:'home'},flower:{name:'花朵',icon:'flower'},orbit:{name:'星球',icon:'orbit'},
+ work:{name:'咖啡',icon:'cup'},friends:{name:'绳结',icon:'clink'},love:{name:'爱心',icon:'heart'}
+}
+const overview={name:'全部日记',theme:'all',icon:'book'}
+const normalizedName=name=>name.normalize('NFKC').replace(/\s+/gu,'').toLowerCase()
+const nameSize=name=>Array.from(name).length
+function invalidName(name){
+ if(!name||!name.replace(/[\s\u200b-\u200f\ufeff]/gu,''))return '请输入板块名称。'
+ if(nameSize(name)>12)return '板块名称最多 12 个字。'
+ if(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(name))return '名称中含有无法显示的字符，请换个名字。'
+ if(normalizedName(name)===normalizedName(overview.name))return '「全部日记」是总览名称，请换一个。'
+ return ''
+}
+function validateJournals(b,bad){
+ // Legacy books acquire these defaults in memory, then on their next ordinary save.
+ if(b.journals===undefined)b.journals=copy(presets)
+ if(!Array.isArray(b.journals))bad()
+ const keys=new Set(),names=new Set()
+ for(const j of b.journals){
+  if(!isMap(j)||typeof j.key!=='string'||keys.has(j.key))bad()
+  if(!presets.some(p=>p.key===j.key)&&!/^j-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(j.key))bad()
+  if(typeof j.name!=='string'||j.name!==j.name.trim()||invalidName(j.name)||names.has(normalizedName(j.name)))bad()
+  if(typeof j.theme!=='string'||!Object.hasOwn(themes,j.theme)||(j.tucked!==undefined&&typeof j.tucked!=='boolean'))bad()
+  keys.add(j.key);names.add(normalizedName(j.name))
+ }
+ if(!presets.every(j=>keys.has(j.key)))bad()
+ return keys
+}
+const paused=new Map()
+let scope='all',returnScope=null,spaces={all:overview},journals=[],journalSignature=''
+const inScope=(m,key=scope)=>key==='all'||m.space===key
+const shareScope=()=>scope==='all'?meal(selectedMeal)?.space||draft.space:scope
+const badge=key=>icon(spaces[key].icon)+'<b>'+esc(spaces[key].name)+'</b>'
+const optionsFor=key=>journals.map(k=>`<option value="${k}" ${k===key?'selected':''}>${esc(spaces[k].name)}</option>`).join('')
+const firstJournal=()=>journals.find(k=>!spaces[k].tucked)||journals[0]
+const presetLabel=k=>presets.some(p=>p.key===k&&p.name===spaces[k].name)
+function mountJournals(){
+ const signature=JSON.stringify(book.journals)
+ if(journalSignature===signature)return
+ journalSignature=signature
+ spaces={all:overview}
+ journals=book.journals.map(j=>{
+  spaces[j.key]={...j,icon:themes[j.theme].icon}
+  return j.key
+ })
+ $('#journalTabs').innerHTML=['all',...journals].map(k=>`<button data-act="journal" data-journal="${k}" data-tone="${spaces[k].theme}" aria-label="${esc(spaces[k].name)}" aria-pressed="false">${badge(k)}<span></span></button>`).join('')
+ $('#draftSpace').innerHTML=optionsFor(draft?.space||firstJournal())
+}
+function fitJournals(){
+ const nav=$('#journals'),more=$('#manageJournals span')
+ if(!nav.clientWidth||together||!book)return
+ const tabs=$$('#journalTabs button')
+ // Reserve the overview and selected tab, then fit the others in their saved order.
+ for(const el of tabs)el.hidden=!!spaces[el.dataset.journal].tucked&&el.dataset.journal!==scope
+ nav.classList.add('measuring')
+ nav.classList.remove('compact')
+ more.hidden=!tabs.some(el=>el.hidden)
+ if(nav.scrollWidth>nav.clientWidth)nav.classList.add('compact')
+ if(nav.scrollWidth>nav.clientWidth)more.hidden=false
+ const gap=parseFloat(getComputedStyle(nav).columnGap)
+ let free=nav.clientWidth-$('#newJournal').offsetWidth-$('#manageJournals').offsetWidth-2-gap
+ const widths=tabs.map(el=>el.getBoundingClientRect().width+gap)
+ const keep=k=>k==='all'||k===scope
+ tabs.forEach((el,i)=>{if(keep(el.dataset.journal))free-=widths[i]})
+ let overflow=false
+ tabs.forEach((el,i)=>{
+  if(el.hidden||keep(el.dataset.journal))return
+  if(widths[i]>free+.5)overflow=true
+  if(overflow)el.hidden=true
+  else free-=widths[i]
+ })
+ nav.classList.remove('measuring')
+ $('#manageJournals').classList.toggle('has-draft',tabs.some(el=>el.hidden&&paused.has(el.dataset.journal)))
+}
+new ResizeObserver(fitJournals).observe($('#journals'))
+function entryBook(){
+ const k=draft.space,sel=$('#draftSpace')
+ $('#entryBook').dataset.journal=k
+ $('#entryBook').dataset.tone=spaces[k].theme
+ $('#entryMark').innerHTML=icon(spaces[k].icon)
+ sel.value=k
+ sel.disabled=scope!=='all'||!!draft.id
+ $('#entryBook').title=spaces[k].name+' · '+(draft.id?'要更换日记，请点表格中的饭店名':sel.disabled?'在上方切换日记':'选择记入哪本日记，各自保留本次未填完的内容')
+}
+function changeTone(host,panel,key){
+ const before=host.dataset.tone
+ if(before&&before!==key&&!reduced.matches&&panel.animate){
+  const wash=document.createElement('div')
+  panel.querySelector('.journal-wash')?.remove()
+  wash.className='journal-wash'
+  wash.style.backgroundImage=getComputedStyle(panel).backgroundImage
+  panel.prepend(wash)
+  const fade=wash.animate([{opacity:1},{opacity:0}],{duration:520,easing:'ease-in-out'})
+  fade.oncancel=fade.onfinish=()=>wash.remove()
+ }
+ host.dataset.tone=key
+}
+function paintSpaces(){
+ document.body.dataset.space=scope
+ changeTone(document.body,$('.summary'),spaces[scope].theme)
+ const counts=Object.fromEntries(Object.keys(spaces).map(key=>[key,0]))
+ for(const m of book.meals)if(m.date>=range[0]&&m.date<=range[1]){counts[m.space]++;counts.all++}
+ for(const el of $$('#journalTabs button')){
+  const key=el.dataset.journal,waiting=paused.has(key)
+  el.setAttribute('aria-pressed',key===scope)
+  el.querySelector('span').textContent=counts[key]
+  el.classList.toggle('has-draft',waiting)
+  el.title=spaces[key].name+' · '+$('#range').textContent+' · '+counts[key]+' 顿'+(waiting?' · 有未保存的草稿':'')
+ }
+ fitJournals()
+ $('#presenting').hidden=!together
+ $('#presenting').dataset.journal=scope
+ $('#presenting').dataset.tone=spaces[scope].theme
+ $('#presenting').innerHTML=together?(scope==='love'&&presetLabel(scope)?icon('heart')+'我们的日记':badge(scope)):''
+ entryBook()
+}
+// Keep new entries (including their local File objects) in this tab until saved or reset.
+const inputs=['date','shop','amount','note','addName']
+function changeEntry(key){
+ if(key===draft.space)return
+ if(dirty){
+  notify('草稿已暂留在「'+spaces[draft.space].name+'」，切回可继续填写。刷新前请保存。')
+  paused.set(draft.space,{draft,fields:inputs.map(k=>$('#'+k).value),photos:new Map(draftPhotos),snaps:new Map(draftSnaps)})
+  draftPhotos.clear();draftSnaps.clear()
+ }
+ resetForm(null,key)
+ const saved=paused.get(key)
+ if(!saved)return
+ paused.delete(key)
+ draft=saved.draft
+ saved.fields.forEach((v,i)=>$('#'+inputs[i]).value=v)
+ saved.photos.forEach((v,k)=>draftPhotos.set(k,v))
+ saved.snaps.forEach((v,k)=>draftSnaps.set(k,v))
+ dirty=true;draftLabel();drawPhotos();renderDiners()
+}
+$('#draftSpace').onchange=e=>{
+ if(busy||draft.id||scope!=='all'||!journals.includes(e.target.value)){entryBook();return}
+ changeEntry(e.target.value);paintSpaces()
+}
+function switchJournal(key){
+ if(scope===key||!Object.hasOwn(spaces,key)||!noChanges())return
+ if(draft.id&&key!=='all'&&key!==draft.space)return cleanForm()
+ const before=Object.keys(spaces).indexOf(scope)
+ scope=key
+ if(key!=='all')changeEntry(key)
+ render()
+ twist(Object.keys(spaces).indexOf(key)>before?1:-1)
+}
+const fresh=()=>({version:1,rev:0,journals:copy(presets),people:[{id:0,name:OWNER}],meals:[]})
+const displayName=p=>p.id!==0&&p.name===OWNER?OWNER+'（同名）':p.name
+let db,book,draft,dirty=false,mode='month',offset=0,range=[],report,changes=new Map(),busy=false
+const member=id=>book.people.find(p=>p.id===id)
+const meal=id=>book.meals.find(m=>m.id===id)
+const locked=m=>Object.keys(m.paid).length>0
+const memoryOf=m=>m?.memory||{text:'',photos:[]}
+// The cover points to a memory photo, never an invoice or a transient sharing image.
+const coverKey=memo=>memo.photos.includes(memo.cover)?memo.cover:memo.photos[0]
+const coverIndex=memo=>Math.max(0,memo.photos.indexOf(memo.cover))
+const pics=b=>b.meals.flatMap(m=>[...m.pics,...memoryOf(m).photos])
+const nextId=list=>1+list.reduce((max,r)=>Math.max(max,r.id),0)
+const validId=n=>Number.isSafeInteger(n)&&n>=0&&n<Number.MAX_SAFE_INTEGER
+const isMap=o=>o&&typeof o==='object'&&!Array.isArray(o)
+function check(b){
+ const bad=()=>{throw Error('账本数据有误，未执行写入。')}
+ if(!b||b.version!==1||!Array.isArray(b.people)||!Array.isArray(b.meals)||!validId(b.rev))bad()
+ const validJournals=validateJournals(b,bad)
+ const ids=new Set(),names=new Set(),byId=new Map(),mids=new Set(),photos=new Set()
+ for(const p of b.people){
+  if(!isMap(p)||!validId(p.id)||ids.has(p.id)||typeof p.name!=='string'||!p.name.trim()||p.name.length>20)bad()
+  if(p.id===0){
+   if(p.hidden||!['我',OWNER].includes(p.name))bad()
+   // Normalize in memory only. A later normal save or export carries the new label.
+   p.name=OWNER
+  }else{
+   if(p.space===undefined)p.space='work'
+   if(!validJournals.has(p.space))bad()
+   const key=p.space+'\0'+p.name
+   if(names.has(key))bad()
+   names.add(key);byId.set(p.id,p.space)
+  }
+  ids.add(p.id)
+ }
+ if(!ids.has(0))bad()
+ for(const m of b.meals){
+  if(!isMap(m)||!validId(m.id)||!m.id||mids.has(m.id)||!validDay(m.date)||typeof m.shop!=='string'||!m.shop.trim()||m.shop.length>40||typeof m.note!=='string'||m.note.length>180)bad()
+  if(!Array.isArray(m.ids)||new Set(m.ids).size!==m.ids.length||!m.ids.every(id=>ids.has(id))||!isMap(m.fixed)||!isMap(m.paid)||m.total>999999999)bad()
+  if(m.space===undefined)m.space='work'
+  if(!validJournals.has(m.space)||m.ids.some(id=>id!==0&&byId.get(id)!==m.space))bad()
+  if(!Array.isArray(m.pics)||m.pics.length>5)bad()
+  if(m.memory!==undefined&&(!isMap(m.memory)||typeof m.memory.text!=='string'||m.memory.text.length>240||!Array.isArray(m.memory.photos)||m.memory.photos.length>5))bad()
+  if(m.memory?.cover!==undefined&&!m.memory.photos.includes(m.memory.cover))delete m.memory.cover
+  for(const key of [...m.pics,...memoryOf(m).photos]){
+   if(typeof key!=='string'||!/^p-[a-zA-Z0-9-]+$/.test(key)||photos.has(key))bad()
+   photos.add(key)
+  }
+  const a=allocate(m.total,m.ids,m.fixed)
+  if(a.error)bad()
+  for(const [id,date] of Object.entries(m.paid)){
+   if(!validDay(date)||!a.shares.some(s=>String(s.id)===id&&s.id!==0&&s.fee>0))bad()
+  }
+  mids.add(m.id)
+ }
+ return b
+}
+// Ledger metadata and original photo and receipt blobs are committed in one transaction.
+function openDB(name='fanda-desktop-202612-v1'){
+ return new Promise((ok,no)=>{
+  const req=indexedDB.open(name,1)
+  req.onupgradeneeded=()=>{req.result.createObjectStore('books');req.result.createObjectStore('photos')}
+  req.onsuccess=()=>ok(req.result)
+  req.onblocked=()=>no(Error('请关闭其他账本页面后重试。'))
+  req.onerror=()=>no(req.error)
+ })
+}
+function read(store,key){
+ return new Promise((ok,no)=>{
+  const req=db.transaction(store).objectStore(store).get(key)
+  req.onsuccess=()=>ok(req.result);req.onerror=()=>no(req.error)
+ })
+}
+async function store(next,extra=new Map(),received=null){
+ if(busy)throw Error('正在保存，请稍候。')
+ next.rev=book.rev+1
+ check(next)
+ const oldKeys=new Set(pics(book)),newKeys=new Set(pics(next))
+ for(const k of newKeys)if(!oldKeys.has(k)&&!extra.has(k))throw Error('缺少图片，未保存。')
+ let teamChanged=false
+ busy=true;setText('#status','正在保存…')
+ try{
+  await new Promise((resolve,reject)=>{
+   let cause
+   const tx=db.transaction(['books','photos'],'readwrite')
+   const books=tx.objectStore('books'),images=tx.objectStore('photos')
+   tx.oncomplete=resolve
+   tx.onabort=()=>reject(cause||tx.error||Error('保存中断，原账目未变。'))
+   const req=books.get('main')
+   req.onsuccess=()=>{
+    try{
+     if((req.result?.rev??0)!==book.rev)throw Error('另一个窗口已更新账本，请刷新后重试。当前操作未保存。')
+     for(const k of oldKeys)if(!newKeys.has(k))images.delete(k)
+     for(const [k,file] of extra)if(newKeys.has(k))images.put(file,k)
+     books.put(next,'main')
+     if(!received&&personal.paired())teamChanged=sharing.queueChange(books,book,next)
+     if(received)books.put({...received,rev:next.rev},'cloud-state-v1')
+    }catch(e){cause=e;tx.abort()}
+   }
+  })
+  book=next;mountJournals();setText('#status','已保存到本机');banner('')
+  if(teamChanged)sharing.markPending()
+  if(!received)personal.changed()
+ }catch(e){setText('#status','保存失败');throw e}
+ finally{busy=false}
+}
+function fileURL(blob){
+ return new Promise((ok,no)=>{
+  const r=new FileReader()
+  r.onerror=()=>no(r.error);r.onload=()=>ok(r.result);r.readAsDataURL(blob)
+ })
+}
+async function readPhoto(key){
+ const file=await read('photos',key)
+ if(!(file instanceof Blob))throw Error('无法读取图片，请检查备份。')
+ return file
+}
+function download(blob,name){
+ const url=URL.createObjectURL(blob)
+ const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove()
+ setTimeout(()=>URL.revokeObjectURL(url),30000)
+}
+async function backup(){
+ const b=book,images={}
+ for(const k of pics(b))images[k]=await fileURL(await readPhoto(k))
+ if((await read('books','main'))?.rev!==b.rev&&b.rev)throw Error('数据已更新，请重新备份。')
+ download(new Blob([JSON.stringify({type:'饭搭账本',book:b,images})],{type:'application/json'}),'饭搭账本备份-'+today()+'-'+Date.now()+'.json')
+ notify('已发起下载，包含全部板块、已保存的账目和图片。')
+}
+const mediaTypes=['image/jpeg','image/png','image/webp']
+async function validateImage(file){
+ if(!mediaTypes.includes(file.type)||file.size>16*1024*1024||file.size===0)throw Error('请选择不超过 16 MB 的 JPG、PNG 或 WebP 图片。')
+ const bitmap=await createImageBitmap(file)
+ bitmap.close()
+}
+async function restore(file){
+ if(!file)return
+ let payload
+ try{payload=JSON.parse(await file.text())}catch{throw Error('无法读取备份，请选择本账本导出的 JSON 文件。')}
+ if(payload?.type!=='饭搭账本'||!isMap(payload.images))throw Error('这不是饭搭账本的备份。')
+ const b=check(payload.book),images=new Map()
+ for(const k of pics(b)){
+  const url=payload.images[k]
+  if(typeof url!=='string'||!/^data:image\/(png|jpeg|webp);base64,/.test(url))throw Error('备份中缺少可用的图片。')
+  const [format,encoded]=url.split(','),bin=atob(encoded)
+  const bytes=new Uint8Array(bin.length)
+  for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i)
+  const blob=new Blob([bytes],{type:format.slice(5,-7)})
+  await validateImage(blob);images.set(k,blob)
+ }
+ if(!confirm(`备份含 ${b.journals.length} 个板块、${b.meals.length} 顿饭、${b.people.length} 人、${images.size} 张图片。\n恢复会替换所有日记中的 ${book.meals.length} 顿饭和人员名单，建议先备份当前账本。确定恢复？`))return
+ await store(b,images);albumKey='';selectedMeal=null;mode='all';offset=0;scope='all';resetForm(null,firstJournal());render();twist();notify('账本已恢复')
+}
+
+
+const modal=$('#modal')
+const draftPhotos=new Map(),draftSnaps=new Map()
+const editor=$('#storyEditor'),accounts=$('#accounts')
+let together=false,exposeShares=false,selectedMeal=null,editingStory=null
+function clearPreviews(){
+ for(const v of draftPhotos.values())URL.revokeObjectURL(v.url)
+ draftPhotos.clear()
+}
+function formAlert(msg=''){setText('#formError',msg);$('#formError').hidden=!msg}
+function resetForm(m=null,space=m?.space||(scope==='all'?draft?.space||firstJournal():scope)){
+ clearPreviews();draftSnaps.clear()
+ const last=book.meals.find(item=>item.space===space)
+ draft={space,id:m?.id??null,ids:m?m.ids.slice():[0,...(last?.ids||[]).filter(id=>id!==0&&!member(id).hidden)],
+  raw:priceFields(m?.fixed||{}),pics:m?m.pics.slice():[],memory:copy(memoryOf(m))}
+ entryBook();draftLabel()
+ $('#date').max=today();$('#date').value=m?.date||today()
+ $('#shop').value=m?.shop||'';$('#amount').value=m?cash(m.total):''
+ $('#note').value=m?.note||'';$('#addName').value=''
+ $('#entryTitle').innerHTML=icon('pen')+(m?'修改聚餐':'记一顿')
+ setText('#save',m?'保存修改':'保存这顿饭');setText('#resetEntry',m?'取消修改':'重置')
+ $('#restaurants').innerHTML=[...new Set(book.meals.filter(m=>m.space===space).map(m=>m.shop))].slice(0,60).map(n=>`<option value="${esc(n)}"></option>`).join('')
+ dirty=false;formAlert();renderDiners();if(!m)drawPhotos()
+}
+function noChanges(){
+ if(!changes.size)return true
+ $('#pending').scrollIntoView({block:'nearest'});notify('请先保存或取消总表中的调整。');return false
+}
+function cleanForm(){
+ if(!dirty&&!draft.id)return true
+ notify('请先保存左侧这顿饭，或点重置 / 取消修改。');return false
+}
+function available(){return book.people.filter(p=>!p.id||p.space===draft.space).filter(p=>!p.hidden||draft.ids.includes(p.id)||(draft.id&&meal(draft.id)?.ids.includes(p.id))).map(p=>({...p,name:displayName(p)}))}
+function renderDiners(){
+ $('#diners').innerHTML=available().map(p=>`<div class="diner" data-id="${p.id}">
+  <label title="${esc(p.name)}"><input type="checkbox" value="${p.id}" ${draft.ids.includes(p.id)?'checked':''}><span>${esc(p.name)}</span></label>
+  <span class="why"></span>
+  <input class="fee-input" inputmode="decimal" maxlength="10" autocomplete="off" aria-label="${esc(p.name)}的分摊金额" value="${esc(draft.raw[p.id]??'')}">
+ </div>`).join('')
+ refreshDraft()
+}
+function applyInput(el,fee,manual,enabled=true){
+ el.disabled=!enabled;el.classList.toggle('manual',manual)
+ el.placeholder=enabled&&fee!==undefined?cash(fee):''
+ el.classList.toggle('blank',!manual&&fee===undefined)
+ el.title=manual?'已指定金额，清空即可恢复平摊':enabled?'可直接指定此人金额':'请先勾选参与人'
+}
+function planForForm(){return allocate(cents($('#amount').value.trim()),draft.ids,inCents(draft.raw))}
+function refreshDraft(){
+ formAlert()
+ const a=planForForm(),shares=new Map((a.shares||[]).map(s=>[s.id,s.fee]))
+ const count=draft.ids.length
+ setText('#selectedCount',count+' 人')
+ for(const row of $$('#diners .diner')){
+  const id=+row.dataset.id,checked=draft.ids.includes(id),manual=id in draft.raw
+  row.querySelector('.why').textContent=manual?'指定':''
+  applyInput(row.querySelector('.fee-input'),shares.get(id),manual,checked)
+ }
+ $('#even').hidden=!Object.keys(draft.raw).length
+ const warn=a.error&&($('#amount').value.trim()||!count||!$('#even').hidden)
+ $('#splitHelp').hidden=!warn&&$('#even').hidden
+ setText('#tip',warn?a.error:'清空指定金额可恢复平摊')
+ $('#tip').classList.toggle('error',!!warn)
+ return a
+}
+function choosePeople(ids){
+ const prev=planForForm()
+ draft.ids=ids
+ for(const k of Object.keys(draft.raw))if(!ids.includes(+k))delete draft.raw[k]
+ dirty=true;renderDiners()
+ if(!reduced.matches&&prev.shares){
+  const amounts=new Map(prev.shares.map(s=>[s.id,cash(s.fee)]))
+  for(const row of $$('#diners .diner')){
+   const field=row.querySelector('.fee-input')
+   if(!field.disabled&&!field.value&&field.placeholder&&amounts.get(+row.dataset.id)!==field.placeholder)
+    motion(field,[{opacity:.53,transform:'perspective(400px) rotateX(-34deg) translateY(-3px)',backgroundColor:'#fff1bd'},{opacity:1,transform:'none',backgroundColor:'#f1f7f4'}],360)
+  }
+ }
+}
+async function addPeople(){
+ const names=[...new Set(asList($('#addName').value))]
+ if(!names.length){$('#addName').focus();return formAlert('请输入姓名，多个姓名可用逗号分隔。')}
+ if(names.some(n=>n.length>20))return formAlert('每个姓名最多 20 个字。')
+ const next=copy(book),chosen=new Set(draft.ids)
+ for(const name of names){
+  let p=next.people.find(q=>name===OWNER||name==='我'?q.id===0:q.space===draft.space&&q.name===name)
+  if(!p){p={name,space:draft.space,id:nextId(next.people)};next.people.push(p)}
+  p.hidden=false;chosen.add(p.id)
+ }
+ await store(next)
+ $('#addName').value='';choosePeople([...chosen]);$('#diners').scrollTop=$('#diners').scrollHeight
+}
+$('#addName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();if(!busy)addPeople().catch(fail)}}
+$('#diners').onchange=e=>{
+ if(e.target.type!=='checkbox')return
+ const id=+e.target.value,scroll=$('#diners').scrollTop
+ const keyboard=e.target.matches(':focus-visible')
+ choosePeople(e.target.checked?[...draft.ids,id]:draft.ids.filter(v=>v!==id))
+ const box=$('#diners input[value="'+id+'"]')
+ $('#diners').scrollTop=scroll
+ if(box?.checked)box.classList.add('clicked')
+ if(keyboard)box?.focus({preventScroll:true})
+}
+function newRaw(raw,id,value){
+ const text=value.trim()
+ if(text==='')delete raw[id];else raw[id]=text
+}
+$('#entry').oninput=e=>{
+ if(e.target.id==='draftSpace'||e.target.type==='checkbox'||e.target.type==='file')return
+ dirty=true
+ if(e.target.classList.contains('fee-input'))newRaw(draft.raw,+e.target.closest('.diner').dataset.id,e.target.value)
+ refreshDraft()
+}
+function drawPhotos(){
+ $('#thumbs').innerHTML=draft.pics.map((k,i)=>`<div class="thumb"><button data-act="draftpic" data-key="${k}" title="放大查看"><img alt="凭证 ${i+1}" src="${draftPhotos.get(k)?.url||''}"></button><button class="remove" data-act="removePic" data-key="${k}" aria-label="移除凭证 ${i+1}">×</button></div>`).join('')
+ $('#drop').hidden=draft.pics.length>=5
+}
+// Only analyse a small local preview. A receipt is never published based on this guess.
+async function imageKind(file){
+ let bitmap
+ try{
+  bitmap=await createImageBitmap(file)
+  const c=document.createElement('canvas');c.width=64;c.height=64
+  const ctx=c.getContext('2d',{willReadFrequently:true})
+  ctx.fillStyle='white';ctx.fillRect(0,0,64,64);ctx.drawImage(bitmap,0,0,64,64)
+  const p=ctx.getImageData(0,0,64,64).data
+  let paper=0,ink=0,color=0
+  for(let i=0;i<p.length;i+=4){
+   const lo=Math.min(p[i],p[i+1],p[i+2]),hi=Math.max(p[i],p[i+1],p[i+2])
+   if(lo>222&&hi-lo<23)paper++
+   if(hi<45&&hi-lo<15)ink++
+   if(hi-lo>38)color++
+  }
+  if(paper>2140||ink>2620&&color<350)return 'bill'
+  if('FaceDetector' in window)try{
+   const faces=await new FaceDetector({fastMode:true,maxDetectedFaces:3}).detect(bitmap)
+   if(faces.length)return 'portrait'
+  }catch{}
+  return color>400&&paper<1450?'scene':'unknown'
+ }catch{return 'unknown'}finally{bitmap?.close()}
+}
+async function classify(files,album,room){
+ const rows=await Promise.all(files.map(async file=>{
+  const kind=await imageKind(file)
+  return {file,kind,photo:kind==='unknown'?album:kind!=='bill'}
+ }))
+ const valid=()=>rows.filter(x=>x.photo).length<=room.photo&&rows.filter(x=>!x.photo).length<=room.bill
+ if(rows.every(x=>x.photo===album)&&valid())return rows
+ if(modal.open)return null
+ const urls=rows.map(x=>URL.createObjectURL(x.file))
+ return new Promise(resolve=>{
+  let ok=false
+  dialog('照片和凭证',`<p class="notice">聚餐照用于日记、小票和分享。凭证只在个人账本里保存。</p>
+   <div class="sort-grid">${rows.map((x,i)=>`<label><img src="${urls[i]}" alt="图片 ${i+1}"><select aria-label="图片 ${i+1} 的用途"><option value="album" ${x.photo?'selected':''}>聚餐照</option><option value="bill" ${x.photo?'':'selected'}>私人凭证</option></select></label>`).join('')}</div>
+   <p class="notice" id="classCount" role="status"></p><button id="acceptPics" class="primary">确认添加</button>`,'sort-dialog')
+  function display(){
+   const count=rows.filter(x=>x.photo).length
+   $('#acceptPics').disabled=!valid()
+   setText('#classCount',valid()?count+' 张聚餐照 · '+(rows.length-count)+' 张私人凭证':'还可放 '+room.photo+' 张聚餐照、'+room.bill+' 张凭证，请调整。')
+  }
+  $$('.sort-grid select').forEach((el,i)=>el.onchange=()=>{rows[i].photo=el.value==='album';display()})
+  display()
+  $('#acceptPics').onclick=()=>{if(valid()){ok=true;modal.close()}}
+  modal.addEventListener('close',()=>{urls.forEach(url=>URL.revokeObjectURL(url));resolve(ok?rows:null)},{once:true})
+ })
+}
+function addClassified(rows,data,files,receipts,urls){
+ const empty=!data.photos.length
+ let portrait
+ for(const {file,photo,kind} of rows){
+  const key='p-'+crypto.randomUUID()
+  if(photo){
+   data.photos.push(key);files.set(key,file)
+   if(urls)urls.set(key,URL.createObjectURL(file))
+   if(kind==='portrait')portrait??=key
+  }else receipts.set(key,file)
+ }
+ if(empty&&portrait)data.cover=portrait
+}
+function putReceipts(receipts){
+ for(const [key,file] of receipts){
+  draft.pics.push(key);draftPhotos.set(key,{file,url:URL.createObjectURL(file)})
+ }
+}
+async function attach(files){
+ const incoming=Array.from(files),original=draft
+ if(!incoming.length)return
+ if(incoming.length>10-draft.pics.length-draft.memory.photos.length)return formAlert('每顿可保存 5 张聚餐照和 5 张凭证。')
+ for(const f of incoming)await validateImage(f)
+ if(original!==draft)return
+ const receipts=new Map()
+ const rows=await classify(incoming,false,{photo:5-draft.memory.photos.length,bill:5-draft.pics.length})
+ if(!rows||original!==draft)return
+ addClassified(rows,draft.memory,draftSnaps,receipts)
+ putReceipts(receipts)
+ dirty=true;formAlert();drawPhotos();draftLabel()
+}
+$('#files').onchange=e=>{const files=Array.from(e.target.files);e.target.value='';attach(files).catch(fail)}
+// Photo memories and private receipts have distinct keys. A cancelled edit never writes blobs.
+function draftLabel(){
+ const {text,photos}=draft.memory
+ setText('#draftCaption',text||photos.length?[text?'已写小记':'',photos.length?photos.length+' 张聚餐照':''].filter(Boolean).join(' · '):'添加照片和小记')
+}
+// Reorder photo keys only. Internal gestures never pass through the file importer.
+const snapList=$('#snapList')
+let snapDrag=null
+function moveSnap(from,to,keyboard=false){
+ const keys=editingStory.data.photos
+ if(from===to||to<0||to>=keys.length)return
+ const [key]=keys.splice(from,1)
+ keys.splice(to,0,key)
+ previewSnaps()
+ const tile=snapList.children[to]
+ if(keyboard)tile.querySelector('img').focus({preventScroll:true})
+ setText('#snapSort span','已移到第 '+(to+1)+' 张 · 拖动照片调整顺序')
+ motion(tile,[{transform:'scale(1.045)'},{transform:'scale(1)'}],190)
+}
+function endSnapDrag(commit=false){
+ const drag=snapDrag
+ if(!drag)return
+ snapDrag=null
+ if(snapList.hasPointerCapture(drag.id))snapList.releasePointerCapture(drag.id)
+ snapList.classList.remove('sorting')
+ for(const tile of drag.tiles){
+  tile.style.removeProperty('transform')
+  tile.classList.remove('lifting')
+ }
+ if(commit&&drag.started&&drag.to>=0&&editingStory===drag.session)moveSnap(drag.from,drag.to)
+}
+snapList.ondragstart=e=>e.preventDefault()
+snapList.onpointerdown=e=>{
+ if(!e.target.matches('img[tabindex]')||e.button!==0||!e.isPrimary||snapDrag||editingStory.loading)return
+ e.preventDefault()
+ const tiles=Array.from(snapList.children),from=tiles.indexOf(e.target.parentElement)
+ for(const tile of tiles)tile.getAnimations().forEach(a=>a.cancel())
+ snapList.setPointerCapture(e.pointerId)
+ snapDrag={id:e.pointerId,x:e.clientX,y:e.clientY,from,to:from,tiles,session:editingStory,
+  box:snapList.getBoundingClientRect(),slots:tiles.map(t=>t.getBoundingClientRect())}
+}
+snapList.onpointermove=e=>{
+ const d=snapDrag
+ if(!d||d.id!==e.pointerId)return
+ const x=e.clientX,y=e.clientY,dx=x-d.x,dy=y-d.y
+ if(!d.started){
+  if(Math.hypot(dx,dy)<4)return
+  d.started=true
+  snapList.classList.add('sorting')
+  d.tiles[d.from].classList.add('lifting')
+ }
+ d.tiles[d.from].style.transform=`translate(${dx}px,${dy}px)`
+ const box=d.box
+ let nearest=Infinity,to=-1
+ if(x>=box.left-6&&x<=box.right+6&&y>=box.top-6&&y<=box.bottom+6){
+  d.slots.forEach((r,i)=>{
+   const distance=Math.hypot(x-r.left-r.width/2,y-r.top-r.height/2)
+   if(distance<nearest){nearest=distance;to=i}
+  })
+ }
+ if(to===d.to)return
+ d.to=to
+ const order=d.tiles.slice()
+ if(to>=0)order.splice(to,0,order.splice(d.from,1)[0])
+ d.tiles.forEach((tile,i)=>{
+  if(i===d.from)return
+  const dest=d.slots[order.indexOf(tile)],src=d.slots[i]
+  tile.style.transform=`translate(${dest.left-src.left}px,${dest.top-src.top}px)`
+ })
+}
+snapList.onpointerup=e=>{if(e.pointerId===snapDrag?.id)endSnapDrag(true)}
+snapList.onpointercancel=snapList.onlostpointercapture=e=>{if(e.pointerId===snapDrag?.id)endSnapDrag()}
+window.addEventListener('blur',()=>endSnapDrag())
+snapList.onkeydown=e=>{
+ if(!e.target.matches('img[tabindex]')||!['ArrowLeft','ArrowRight'].includes(e.key)||snapDrag||editingStory.loading)return
+ e.preventDefault()
+ const i=Array.from(snapList.children).indexOf(e.target.parentElement)
+ moveSnap(i,i+(e.key==='ArrowLeft'?-1:1),true)
+}
+function previewSnaps(){
+ endSnapDrag()
+ const {data,urls}=editingStory
+ $('#snapSort').hidden=data.photos.length<2
+ setText('#snapSort span','拖动照片调整顺序')
+ $('#snapList').innerHTML=data.photos.map((k,i)=>`<div class="thumb">
+ <img draggable="false" ${data.photos.length>1?'tabindex="0" title="拖动排序，或按左右方向键移动" aria-keyshortcuts="ArrowLeft ArrowRight"':''} alt="聚餐照 ${i+1}" src="${urls.get(k)}">
+ ${data.photos.length>1?`<button class="cover-pick" data-act="draftCover" data-key="${k}" aria-label="${k===coverKey(data)?'当前封面，第 '+(i+1)+' 张':'将第 '+(i+1)+' 张设为封面'}" ${k===coverKey(data)?'disabled':''}>${icon('star')}${k===coverKey(data)?'封面':'设为封面'}</button>`:''}
+ <button class="remove" data-act="removeSnap" data-key="${k}" aria-label="移除聚餐照 ${i+1}">×</button></div>`).join('')
+ $('#snapDrop').hidden=data.photos.length>=5
+}
+async function writeStory(id){
+ if(together||editingStory||!noChanges())return
+ if(id&&draft.id===id)id=null
+ const target=id?meal(id):draft,data=copy(memoryOf(target))
+ const session={id,target,data,files:new Map(),receipts:new Map(),urls:new Map(),loading:true}
+ editingStory=session
+ setText('#editorTitle',((id?target.shop:$('#shop').value.trim())||'这顿饭')+' · 聚餐小记')
+ $('#storyText').value=data.text
+ setText('#snapError','')
+ setText('#saveStory',id?'保存小记':'放入这顿饭')
+ $('#saveStory').disabled=true;$('#snapDrop').disabled=false
+ $('#snapList').replaceChildren();$('#snapDrop').hidden=true
+ editor.showModal()
+ $('#storyText').focus()
+ try{
+  const blobs=await Promise.all(data.photos.map(k=>(!id&&draftSnaps.get(k))||readPhoto(k)))
+  if(session!==editingStory)return
+  data.photos.forEach((k,i)=>{
+   session.urls.set(k,URL.createObjectURL(blobs[i]))
+   if(!id&&draftSnaps.has(k))session.files.set(k,blobs[i])
+  })
+  previewSnaps()
+  session.loading=false;$('#saveStory').disabled=false
+ }catch(e){if(session===editingStory)fail(e)}
+}
+function closeStory(){
+ endSnapDrag();$('#snapSort').hidden=true
+ for(const url of editingStory.urls.values())URL.revokeObjectURL(url)
+ editingStory=null;editor.close()
+ $('#snapList').replaceChildren()
+ $('#snapDrop').classList.remove('over')
+}
+function storyChanged(){
+ if(!editingStory)return false
+ const initial=memoryOf(editingStory.target)
+ return editingStory.receipts.size>0||$('#storyText').value!==initial.text||initial.photos.join()!==editingStory.data.photos.join()||coverKey(initial)!==coverKey(editingStory.data)
+}
+function cancelStory(){
+ if(!busy&&(!storyChanged()||confirm('放弃这次小记和照片的修改？')))closeStory()
+}
+editor.oncancel=e=>{e.preventDefault();if(snapDrag)endSnapDrag();else cancelStory()}
+async function attachSnaps(files){
+ const session=editingStory,list=Array.from(files)
+ if(!session||!list.length||session.loading)return
+ const room={photo:5-session.data.photos.length,bill:5-session.target.pics.length-session.receipts.size}
+ if(list.length>room.photo+room.bill)return setText('#snapError','每顿可保存 5 张聚餐照和 5 张凭证。')
+ session.loading=true;$('#saveStory').disabled=true;$('#snapDrop').disabled=true
+ try{
+  for(const file of list)await validateImage(file)
+  if(editingStory!==session)return
+  const rows=await classify(list,true,room)
+  if(!rows||session!==editingStory)return
+  addClassified(rows,session.data,session.files,session.receipts,session.urls)
+  previewSnaps();setText('#snapError',session.receipts.size?'将同时保存 '+session.receipts.size+' 张私人凭证。':'')
+ }catch(e){if(session===editingStory)setText('#snapError',e.message)}
+ finally{
+  if(session===editingStory){session.loading=false;$('#saveStory').disabled=false;$('#snapDrop').disabled=false}
+ }
+}
+function removeSnap(k){
+ const {data,files,urls}=editingStory
+ data.photos=data.photos.filter(x=>x!==k)
+ if(data.cover===k)delete data.cover
+ URL.revokeObjectURL(urls.get(k));urls.delete(k);files.delete(k)
+ previewSnaps();setText('#snapError','')
+}
+async function saveStory(){
+ if(!editingStory||editingStory.loading)return
+ const {id,data,files,receipts}=editingStory
+ data.text=$('#storyText').value.trim()
+ if(!id){
+  draft.memory=data;draftSnaps.clear()
+  putReceipts(receipts);drawPhotos()
+  for(const [k,v] of files)draftSnaps.set(k,v)
+  dirty=true;draftLabel();closeStory()
+  notify('小记已放入，保存这顿饭后就能一起看。')
+  return
+ }
+ const b=copy(book)
+ const item=b.meals.find(m=>m.id===id)
+ item.memory=data
+ for(const [key,file] of receipts){item.pics.push(key);files.set(key,file)}
+ await store(b,files)
+ selectedMeal=id;closeStory();render(true);celebrate()
+}
+$('#snapFiles').onchange=e=>{const files=Array.from(e.target.files);e.target.value='';attachSnaps(files).catch(fail)}
+function imageTarget(){
+ if(!draft||busy||together||journalPanel.open||modal.open||accounts.open||$('#postcard').open)return null
+ return editor.open?$('#snapDrop'):$('#drop')
+}
+function receiveImages(files){
+ if(!imageTarget())return
+ if(editor.open)attachSnaps(files).catch(fail)
+ else attach(files).catch(fail)
+}
+document.addEventListener('paste',e=>{
+ if(!imageTarget()||!e.clipboardData?.files.length)return
+ e.preventDefault();receiveImages(e.clipboardData.files)
+})
+document.ondragover=e=>{
+ if(e.dataTransfer.types.includes('Files')){e.preventDefault();imageTarget()?.classList.add('over')}
+}
+document.ondragleave=e=>{if(!e.relatedTarget)imageTarget()?.classList.remove('over')}
+document.ondrop=e=>{
+ e.preventDefault();imageTarget()?.classList.remove('over')
+ if(!snapDrag&&e.dataTransfer.files.length)receiveImages(e.dataTransfer.files)
+}
+async function editMeal(m){
+ if(!noChanges())return
+ if(locked(m))return showMeal(m)
+ if(paused.has(m.space))return notify('请先保存或重置「'+spaces[m.space].name+'」里的草稿。')
+ if(dirty&&!confirm('放弃左侧还没保存的内容，打开这笔聚餐？'))return
+ const files=await Promise.all(m.pics.map(readPhoto))
+ resetForm(m)
+ m.pics.forEach((key,i)=>draftPhotos.set(key,{url:URL.createObjectURL(files[i])}))
+ drawPhotos();$('#entry').scrollIntoView({block:'nearest'});$('#shop').focus()
+}
+async function saveMeal(){
+ if(!noChanges())return
+ if($('#addName').value.trim())await addPeople()
+ const shop=$('#shop').value.trim(),date=$('#date').value,total=cents($('#amount').value)
+ if(!validDay(date)||date>today())return formAlert('请选择不晚于今天的用餐日期。')
+ if(!shop){$('#shop').focus();return formAlert('请填写饭店名称。')}
+ const plan=refreshDraft()
+ if(plan.error){if($('#splitHelp').hidden)formAlert(plan.error);return}
+ const b=copy(book),edit=draft.id!==null,old=b.meals.find(m=>m.id===draft.id)
+ if(edit&&(!old||locked(old)))return formAlert('本餐已有收款，请撤销收款后再改。')
+ const m={space:draft.space,id:edit?draft.id:nextId(b.meals),shop,date,total,note:$('#note').value.trim(),ids:draft.ids.slice(),fixed:inCents(draft.raw),pics:draft.pics.slice(),memory:copy(draft.memory),paid:{}}
+ if(edit)Object.assign(old,m);else b.meals.unshift(m)
+ const extra=new Map([...draftPhotos].filter(([,v])=>v.file).map(([k,v])=>[k,v.file]))
+ for(const [key,blob] of draftSnaps)extra.set(key,blob)
+ await store(b,extra)
+ selectedMeal=m.id
+ if(date<range[0]||date>range[1]){mode='all';offset=0}
+ resetForm();render();celebrate()
+}
+
+
+// Weekly/monthly views and collection records always use the same meal-level shares.
+// A twisted ribbon drawn entirely offline. Only the illustration moves.
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+function drawEmblem(canvas=$('#ribbon'),readTheme=()=>spaces[scope].theme){
+ const panel=canvas.parentElement,ctx=canvas.getContext('2d')
+ if(!ctx)return ()=>{}
+ const tau=2*Math.PI, N=162, bands=21
+ // Sample the same number of points on every ribbon so it can fold between shapes.
+ const curves={
+  home:'M-1.55 .04 L-.18 -1.04 Q0 -1.19 .18 -1.04 L1.55 .04 Q1.69 .17 1.47 .17 H1.14 V.93 Q1.14 1.07 .96 1.07 H.37 V.5 A.37 .37 0 0 0 -.37 .5 V1.07 H-.96 Q-1.14 1.07 -1.14 .93 V.17 H-1.47 Q-1.7 .17 -1.55 .04 Z',
+  orbit:'M1.13 0 A1.13 1.13 0 1 1 -1.13 0 A1.13 1.13 0 1 1 1.13 0 C2.97 -1.25 1.6 -1.23 -.22 -.35 C-2.95 .9 -2.31 1.67 .45 .38 Q.89 .18 1.13 0 Z',
+  love:'M0 -.48 C-.62 -1.63 -2.12 -.63 -1.07 .37 C-.68 .76 -.23 1.02 0 1.21 C.24 1.02 .68 .76 1.07 .37 C2.12 -.63 .62 -1.63 0 -.48Z',
+  work:'M-1.64 -.46 C-1.57 .6 -1.07 1.06 -.39 1.06 C.43 1.06 .78 .49 .84 -.25 C.96 -.98 2.17 -.34 1.58 .2 C1.37 .4 .97 .48 .64 .36 C.84 .16 .94 -.31 .89 -.46 C.49 -.92 -1.17 -.92 -1.64 -.46 C-1.31 -.07 .57 -.07 .89 -.46'
+ }
+ const ribbons={}
+ for(const [key,d] of Object.entries(curves)){
+  const path=document.createElementNS('http://www.w3.org/2000/svg','path')
+  path.setAttribute('d',d)
+  const length=path.getTotalLength()
+  ribbons[key]=Array.from({length:N+1},(_,i)=>{
+   const s=i*length/N,p=path.getPointAtLength(s)
+   const a=path.getPointAtLength(Math.max(0,s-.017)),b=path.getPointAtLength(Math.min(length,s+.017))
+   return {x:p.x,y:p.y,z:.23*Math.sin(tau*i/N),dx:b.x-a.x,dy:b.y-a.y,width:key==='love'?.25:key==='home'?.175:key==='orbit'?.19:.154}
+  })
+ }
+ ribbons.all=[];ribbons.friends=[];ribbons.flower=[]
+ for(let i=0;i<=N;i++){
+  const u=i*tau/N,c=Math.cos(u),s=Math.sin(u),c2=Math.cos(2*u),s2=Math.sin(2*u)
+  const radius=.935+.32*Math.cos(5*u),slope=-1.6*Math.sin(5*u)
+  ribbons.flower.push({x:1.12*radius*s,y:-radius*c+.04,z:.42*Math.sin(5*u),
+   dx:1.12*(slope*s+radius*c),dy:radius*s-slope*c,width:.195})
+  ribbons.all.push({x:2.06*s,y:.59*s2,z:.73*c,dx:2.06*c,dy:1.18*c2,width:.45})
+  ribbons.friends.push({x:.56*(s+2*s2),y:.38*(c-2*c2)-.02,z:-.64*Math.sin(3*u),dx:.56*(c+4*c2),dy:.38*(4*s2-s),width:.225})
+ }
+ for(const strip of Object.values(ribbons))for(const p of strip){
+  const scale=p.width/(Math.hypot(p.dx,p.dy)||1)
+  p.dx*=scale;p.dy*=scale
+ }
+ const palette={
+  home:[255,111,69,255,224,124,'#793625','#ffd6ba','#ffffbb'],
+  flower:[184,119,255,255,185,218,'#472b71','#ebe0ff','#ffefcd'],
+  orbit:[69,160,255,119,255,237,'#192d68','#b9d9ff','#d3fff0'],
+  all:[38,245,215,255,200,95,'#06362f','#c0fff3','#fff1bb'],
+  work:[68,202,255,180,250,245,'#123a58','#b6e9ff','#edfff3'],
+  friends:[255,132,62,255,228,99,'#71361e','#ffe2aa','#ffffba'],
+  love:[255,94,152,255,188,140,'#732343','#ffbdd7','#ffe6cb']
+ }
+ let shape=readTheme(),previous=ribbons[shape],current=previous,fold=1,foldStart=0
+ let colors=palette[shape],oldColors=colors
+ function updateCurve(now){
+  const theme=readTheme()
+  if(shape!==theme){
+   previous=current;oldColors=colors;shape=theme;foldStart=now
+  }
+  fold=reduced.matches?1:Math.min(1,Math.max(0,(now-foldStart)/660))
+  if(fold===1){current=ribbons[shape];colors=palette[shape];return}
+  const t=fold*fold*(3-2*fold)
+  colors=palette[shape].map((v,i)=>i<6?oldColors[i]+(v-oldColors[i])*t:v)
+  current=ribbons[shape].map((p,i)=>{
+   const a=previous[i],out={}
+   for(const k in p)out[k]=a[k]+(p[k]-a[k])*t
+   return out
+  })
+ }
+ let frame=0,angle=reduced.matches?0:-Math.PI,from=0,target=0,start=0,tracking=0,pointer=0,w,h
+ function resize(){
+  const dpr=Math.min(window.devicePixelRatio||1,2)
+  w=canvas.clientWidth;h=canvas.clientHeight
+  if(!w||!h)return
+  canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)
+  ctx.setTransform(dpr,0,0,dpr,0,0)
+  draw()
+ }
+ function draw(){
+  if(!w||!h)return
+  ctx.clearRect(0,0,w,h)
+  const r=Math.min(h*.318,w*.167)
+  const tilt=.207+.195*tracking,ct=Math.cos(tilt),st=Math.sin(tilt)
+  const spin=-.075+tracking*.11,co=Math.cos(spin),si=Math.sin(spin)
+  updateCurve(performance.now())
+  const pal=colors,verts=[]
+  for(let i=0;i<=N;i++){
+   const u=i*tau/N,p=current[i]
+   const spin=u*1.5+angle+2.91+tracking*.42
+   function corner(v){
+    const spread=v*Math.cos(spin)
+    const x=p.x-spread*p.dy,y=p.y+spread*p.dx,z=p.z+v*p.width*1.178*Math.sin(spin)
+    const up=y*ct-z*st,depth=y*st+z*ct
+    return {x:w*.50+r*(x*co-up*si),y:h*.495+r*(x*si+up*co),z:depth}
+   }
+   verts.push({a:corner(-1),b:corner(1)})
+  }
+  const order=Array.from({length:N},(_,i)=>i).sort((a,b)=>verts[a].a.z+verts[a].b.z-verts[b].a.z-verts[b].b.z)
+  ctx.lineCap='round'
+  for(const i of order){
+   const {a,b}=verts[i],{a:c,b:d}=verts[i+1],u=tau*i/N
+   const light=.5+.5*Math.sin(u*2+angle*2+2.04)
+   ctx.fillStyle=pal[6]+'df'
+   ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.lineTo(d.x,d.y);ctx.lineTo(c.x,c.y);ctx.closePath();ctx.fill()
+   for(let j=0;j<bands;j++){
+    const f=j/(bands-1),side=j===0||j===bands-1
+    const shine=.5+.5*Math.cos(3*u+angle*2+f*3.2)
+    const depth=.5+.5*(a.z+(b.z-a.z)*f)
+    const mix=Math.min(1,Math.max(0,(light-.24+shine*.12)*1.63))
+    const lum=.48+.36*shine+.29*depth
+    const red=Math.floor((pal[0]+(pal[3]-pal[0])*mix)*lum+48*shine)
+    const green=Math.floor((pal[1]+(pal[4]-pal[1])*mix)*lum+23*shine)
+    const blue=Math.floor((pal[2]+(pal[5]-pal[2])*mix)*lum+51*shine)
+    ctx.strokeStyle=side?pal[mix>.5?8:7]:'rgba('+red+','+green+','+blue+','+(.57+.25*shine+.12*depth)+')'
+    ctx.lineWidth=side?1.04:.84
+    ctx.beginPath();ctx.moveTo(a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f);ctx.lineTo(c.x+(d.x-c.x)*f,c.y+(d.y-c.y)*f);ctx.stroke()
+   }
+  }
+  ctx.save()
+  ctx.globalCompositeOperation='lighter'
+  if(shape==='work'){
+   ctx.translate(w*.5,h*.495);ctx.rotate(spin)
+   ctx.lineWidth=1.65
+   ctx.strokeStyle='#aeeeff'
+   for(let j=0;j<3;j++){
+    ctx.globalAlpha=fold*(.65+.16*Math.cos(angle+j))
+    const x=r*(-.34+(j-1)*.48),tip=r*(-1.07-(j===1?.18:0)),bend=r*(.17+Math.sin(angle)*.08)
+    ctx.beginPath();ctx.moveTo(x,-r*.85);ctx.bezierCurveTo(x+bend,-r,x-bend,tip,x,tip-.06*r);ctx.stroke()
+   }
+   ctx.restore();ctx.save();ctx.globalCompositeOperation='lighter'
+  }
+  for(let j=0;j<2;j++){
+   const edge=Math.round(angle*N/Math.PI)+j*65+26
+   const tip=verts[(edge%N+N)%N][j?'a':'b']
+   const glow=ctx.createRadialGradient(tip.x,tip.y,0,tip.x,tip.y,12)
+   glow.addColorStop(0,'#fff9ce')
+   glow.addColorStop(.16,'#fbd56a78')
+   glow.addColorStop(1,'#ffffff00')
+   ctx.fillStyle=glow
+   ctx.fillRect(tip.x-16,tip.y-16,32,32)
+  }
+  ctx.restore()
+ }
+ function tick(now){
+  frame=0
+  const t=Math.max(0,Math.min(1,(now-start)/1050))
+  angle=from+(target-from)*(1-Math.pow(1-t,3))
+  tracking+=(pointer-tracking)*.14
+  draw()
+  if(t<1||fold<1||Math.abs(tracking-pointer)>.003)schedule()
+ }
+ function schedule(){if(!frame&&!reduced.matches&&!document.hidden)frame=requestAnimationFrame(tick)}
+ function twist(direction=1){
+  if(!w)resize()
+  if(reduced.matches||!w){draw();return}
+  from=angle;target=(Math.round(from/Math.PI)+direction)*Math.PI;start=performance.now();schedule()
+ }
+ panel.addEventListener('pointermove',e=>{
+  if(reduced.matches||e.pointerType==='touch')return
+  const box=panel.getBoundingClientRect()
+  pointer=1.3*((e.clientX-box.left)/box.width-.5)+.75*((e.clientY-box.top)/box.height-.5)
+  schedule()
+ })
+ panel.addEventListener('pointerleave',()=>{pointer=0;schedule()})
+ reduced.addEventListener('change',()=>{cancelAnimationFrame(frame);frame=0;pointer=tracking=from=target=angle=0;draw()})
+ new ResizeObserver(resize).observe(canvas)
+ resize()
+ return twist
+}
+let twist=()=>{}
+function lightAmount(el,before){
+ if(reduced.matches||before===el.textContent||!el.animate)return
+ el.getAnimations().forEach(a=>a.cancel())
+ el.animate([{filter:'brightness(1.45)',textShadow:'0 0 13px #cdfda77a'},{filter:'none',textShadow:'none'}],{duration:440,easing:'ease-out'})
+}
+
+// A decorative table setting for entries without a photo. Never saved as a user's photo.
+function plateFor(m){
+ const id=(m?.id||0)%4
+ return /饺|馄饨|锅贴|云吞/.test(m?.shop)?id|1:/面馆|拉面|拌面|牛肉面|意面|小面|汤面|面条|米粉|米线/.test(m?.shop)?id&2:id
+}
+function tableArt(id){
+ const palette=[['#fff3ca','#e5a24c','#16574c'],['#fff0d5','#db7052','#295b65'],['#f0ecd5','#529083','#bc4e29'],['#fff3df','#ee9c7e','#26685c']][id%4]
+ const [cream,cloth,rim]=palette
+ let seed=id+78
+ const rand=()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
+ const many=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join('')
+ const herbs=(x,y,count,r)=>many(count,()=>`<g transform="translate(${x+(rand()-.5)*r} ${y+(rand()-.5)*r}) rotate(${rand()*360})">
+ <ellipse rx="4" ry="2.6" fill="#d3e582" stroke="${rand()>.5?'#328052':'#438244'}" stroke-width="2.6"/></g>`)
+ const noodles=`<circle r="101" fill="#aa481e"/><circle r="97" fill="#dc7531"/>
+ ${many(11,i=>`<g fill="none" transform="rotate(${i*32.73})">
+ ${many(4,j=>`<path d="M -80 9 Q -64 -${90-j*10} 0 -${76-j*5} T 79 -5 Q 28 26 -43 10 T -54 55" stroke="${['#b75615','#f7bc43','#ffe39b','#efac3c'][j]}" stroke-width="${j===0?8:4}" stroke-linecap="round"/>`)}</g>`)}
+ <g transform="translate(-52 11) rotate(-15)">
+ ${many(3,i=>`<g transform="rotate(${54*i-60})"><path fill="#297349" d="M0 6Q-40-22-18-44Q-40-77 4-80Q42-78 21-40Q30-28 0 6Z"/><path d="M0 6V-67M0-29L-17-52M0-43L17-58" fill="none" stroke="#afd462" stroke-width="5"/></g>`)}</g>
+ <g transform="translate(41 -34) rotate(20)" filter="url(#dishShadow)">
+ <path d="M-41-4Q-42-29-20-35Q-7-55 20-39Q48-40 44-12Q56 5 38 19Q38 50 3 44Q-26 53-32 25Q-52 18-41-4Z" fill="#fffdf1" stroke="#ffe3a1" stroke-width="3"/>
+ <circle r="24" fill="url(#yolk)"/><path d="M-18-6Q-16-15-5-17" stroke="#fff9cf" stroke-width="4" fill="none" stroke-linecap="round"/></g>
+ ${many(3,i=>`<g transform="translate(${-13+i*27} ${67-i*i*4}) rotate(${20-i*22})"><ellipse rx="19" ry="17" fill="#c64024"/><ellipse cy="-3" rx="18" ry="16" fill="#f05928"/><path d="M-12-6q2-7 10-8" stroke="#ffb77a" stroke-width="3" fill="none" stroke-linecap="round"/><path d="m0 0-5-4 6 2 5-5-1 6 4 5-6-2-7 4Z" fill="#397747"/></g>`)}
+ ${herbs(-4,3,19,51)}${herbs(-10,-63,9,25)}`
+ const dumplings=`<circle r="103" fill="#f1e6cd"/>
+ ${many(9,i=>`<g transform="rotate(${i*40+3}) translate(0 -71)" filter="url(#dishShadow)">
+ <path d="M-25-10Q-6-31 21-15Q34-8 18 9Q0 33-21 6Z" fill="url(#dough)" stroke="#d59d54" stroke-width="1.5"/>
+ <path d="M-24-8Q-21-18-12-14Q-10-22-5-16Q0-22 7-16Q12-21 15-14Q23-17 23-8" fill="none" stroke="#fff2c9" stroke-width="6" stroke-linecap="round"/>
+ <path d="M-13-13L-7-6M-6-16L-2-7M5-16L4-8M14-14L10-7" fill="none" stroke="#dbaa67" stroke-width="2.2" stroke-linecap="round"/>
+ <path d="M-12 6Q0 17 11 6" fill="none" stroke="#f6b550" stroke-width="3.5" stroke-linecap="round"/>
+ </g>`)}
+ <g filter="url(#dishShadow)"><circle r="38" fill="#ffffef"/><circle r="34" fill="#204e48"/><circle r="31" fill="#9f3316"/><circle r="28" fill="#6c2417"/></g>
+ ${herbs(-5,-4,10,25)}${herbs(-39,15,7,35)}${herbs(55,37,8,40)}`
+ const isNoodles=id%2===0
+ return `<svg class="place" aria-hidden="true" viewBox="0 0 408 290" preserveAspectRatio="xMidYMid slice">
+ <defs>
+ <pattern id="check" width="44" height="44" patternUnits="userSpaceOnUse" patternTransform="rotate(-9)">
+ <rect width="44" height="44" fill="${cream}"/><path d="M0 11h44M11 0v44" stroke="${cloth}" opacity=".35" stroke-width="22"/><rect width="22" height="22" fill="${cloth}" opacity=".45"/></pattern>
+ <radialGradient id="yolk" cx=".36" cy=".27" r=".72"><stop stop-color="#ffdf60"/><stop offset="1" stop-color="#ff9016"/></radialGradient>
+ <radialGradient id="dough" cx=".4" cy=".2" r=".72"><stop stop-color="#fffdf0"/><stop offset=".68" stop-color="#ffe19c"/><stop offset="1" stop-color="#edaa4c"/></radialGradient>
+ <filter id="dishShadow" x="-30%" y="-30%" width="170%" height="180%"><feDropShadow dx="2" dy="4" stdDeviation="3" flood-color="#5a331c" flood-opacity=".36"/></filter>
+ </defs>
+ <rect width="408" height="290" fill="url(#check)"/>
+ <g transform="translate(378 5)" filter="url(#dishShadow)"><circle r="57" fill="#fffde9"/><circle r="49" fill="#d98b2f"/><circle r="44" fill="#f8b947"/><path d="M-37 10Q-35 26-20 32" fill="none" stroke="#ffe7a2" stroke-width="6" stroke-linecap="round"/></g>
+ <path d="M-10 246 148 214 186 300H-10Z" fill="${rim}"/><path d="M-10 258 148 226" stroke="#fff8d1" stroke-width="2" stroke-dasharray="4 3"/>
+ <g transform="translate(183 145)">
+ <circle r="130" fill="#fffced" filter="url(#dishShadow)"/><circle r="121" stroke="${rim}" stroke-width="3" fill="none"/>
+ <circle r="114" stroke="${rim}" stroke-width="7" stroke-dasharray="2 15.05" fill="none"/>
+ <circle r="105" stroke="${rim}" stroke-width="1.5" fill="none"/>
+ ${isNoodles?noodles:dumplings}
+ ${many(60,()=>`<ellipse transform="rotate(${rand()*360}) translate(${rand()*89+3} 0) rotate(${rand()*180})" rx="2.6" ry="1.3" fill="${rand()>.45?'#37281b':'#fff5cf'}"/>`)}
+ </g>
+ <g transform="translate(388 79) rotate(17)" filter="url(#dishShadow)">
+ <rect x="-39" y="135" width="70" height="18" fill="#fff7d6" rx="8"/>
+ ${many(2,i=>`<g transform="translate(${i*20-14} 0) rotate(${i*2-1})"><path d="M-6 0h12L3 225h-6Z" fill="#542917"/><path d="M-5 9h10M-5 16h10M-5 52h10" fill="none" stroke="#ffce6f" stroke-width="4"/><path d="M-5 23h10v23H-5Z" fill="#b84329"/></g>`)}
+ </g></svg>`
+}
+// The album uses saved meals in the selected period. Only the memory fields are shared.
+let photoIndex=0,albumKey='',albumURL='',coverRequest=0,lastPage=''
+const pad=n=>String(n).padStart(2,'0')
+const motion=(el,frames,duration,easing='cubic-bezier(.2,.76,.2,1)')=>{
+ if(!reduced.matches&&el?.animate)el.animate(frames,{duration,easing})
+}
+function surprise(){
+ const others=report.rows.filter(({m})=>m.id!==selectedMeal)
+ if(!others.length)return
+ selectedMeal=others[Math.floor(Math.random()*others.length)].m.id
+ renderJournal(1);twist()
+ const chosen=meal(selectedMeal)
+ const days=Math.round((Date.parse(today())-Date.parse(chosen.date))/86400000)
+ const stamp=$('#timeStamp')
+ stamp.innerHTML=icon(spaces[chosen.space].icon)+(days>1?days+' 天前':days===1?'昨天':days===0?'今天':dateText(chosen.date))
+ stamp.hidden=false
+ if(reduced.matches||!stage.animate)return
+ stamp.animate([{opacity:0,transform:'rotate(-19deg) scale(1.65)'},
+  {offset:.55,opacity:1,transform:'rotate(-9deg) scale(.90)'},{opacity:1,transform:'rotate(-9deg) scale(1)'}],
+  {duration:310,delay:425,fill:'backwards',easing:'cubic-bezier(.4,.02,.4,1)'})
+ // The two backing cards fan out while the new polaroid turns face up.
+ stage.querySelectorAll('.cover-sheet').forEach(el=>el.remove())
+ for(const dir of [-1,1]){
+  const card=document.createElement('i')
+  card.className='cover-sheet';card.setAttribute('aria-hidden','true')
+  stage.append(card)
+  const shuffle=card.animate([{opacity:.6,transform:'rotate(2deg)'},
+   {offset:.42,opacity:1,transform:`translate(${dir*9}%,-2%) rotate(${dir*13}deg)`},
+   {opacity:0,transform:'translate(0,3%) rotate(2deg)'}],
+   {duration:710,easing:'cubic-bezier(.36,.05,.33,1)'})
+  shuffle.oncancel=shuffle.onfinish=()=>card.remove()
+ }
+}
+function turnPage(step){
+ if(!report||report.rows.length<2)return
+ const rows=report.rows,index=rows.findIndex(r=>r.m.id===selectedMeal)
+ selectedMeal=rows[(index-step+rows.length)%rows.length].m.id
+ renderJournal(step);twist(step)
+}
+// Receipts are a view over the original attachments, never part of shared memory.
+function cardPhotos(m){
+ return memoryOf(m).photos
+}
+function cardPhotoName(m,key){
+ const i=m?.pics.indexOf(key)??-1
+ return i>=0?'凭证 '+(i+1):'聚餐照 '+(memoryOf(m).photos.indexOf(key)+1)
+}
+function chooseSnap(i){
+ if(photoIndex===i)return
+ const m=meal(selectedMeal),direction=i>photoIndex?1:-1
+ if(!m||!cardPhotos(m)[i])return
+ photoIndex=i;drawCover(m,direction)
+}
+function revealCover(direction){
+ const card=$('#paperCover')
+ card.getAnimations().forEach(a=>a.cancel())
+ motion(card,[{transform:`perspective(1000px) translateX(${direction*15}%) rotateY(${-direction*84}deg) rotateZ(${direction*8}deg) scale(.88)`,opacity:.24},
+ {offset:.66,transform:`perspective(1000px) translateX(0) rotateY(${direction*7}deg) rotateZ(-4deg) scale(1.025)`,opacity:1},
+ {transform:'rotate(-3deg)'}],620)
+}
+async function drawCover(m,direction=0){
+ const frame=$('#paperCover'),zoom=$('#zoomCover'),film=$('#film'),keys=cardPhotos(m)
+ if(photoIndex>=keys.length)photoIndex=coverIndex(memoryOf(m))
+ const request=++coverRequest,key=keys[photoIndex]
+ const receipt=!!key&&m.pics.includes(key)
+ const name=key?cardPhotoName(m,key):''
+ zoom.title='放大查看'+name
+ zoom.setAttribute('aria-label',zoom.title)
+ const tag=receipt?`<span class="receipt-tag" title="凭证只在记账时显示，不随日记分享">${icon('receipt')}凭证</span>`:''
+ film.innerHTML=tag+(keys.length<2?'':keys.map((k,i)=>`<button class="${m.pics.includes(k)?'is-receipt':''}" data-act="pickSnap" data-id="${i}" title="${cardPhotoName(m,k)}" aria-label="${cardPhotoName(m,k)}" aria-pressed="${i===photoIndex}"></button>`).join('')+`<small>${photoIndex+1} / ${keys.length}</small>`)
+ if(albumKey!==key||!key){
+  if(albumURL)URL.revokeObjectURL(albumURL)
+  albumKey='';albumURL='';zoom.hidden=true
+  if(!key){
+   const plate='plate-'+plateFor(m)
+   if(frame.dataset.cover!==plate){
+    frame.innerHTML=tableArt(plateFor(m))
+    frame.dataset.cover=plate
+   }
+  }else{
+   frame.dataset.cover='';frame.replaceChildren()
+   let url=''
+   try{
+    const file=await readPhoto(key)
+    if(request!==coverRequest)return
+    url=URL.createObjectURL(file)
+    const img=new Image()
+    img.alt=''
+    img.src=url
+    await img.decode()
+    if(request!==coverRequest){URL.revokeObjectURL(url);return}
+    frame.replaceChildren(img);zoom.hidden=false
+    albumURL=url;albumKey=key
+   }catch(e){
+    if(url)URL.revokeObjectURL(url)
+    if(request===coverRequest)frame.textContent='照片读取失败，请检查备份'
+    return
+   }
+  }
+ }
+ if(key&&frame.querySelector('img'))frame.querySelector('img').alt=m.shop+' · '+name
+ if(direction)revealCover(direction)
+}
+function renderJournal(direction=0){
+ $('#timeStamp').hidden=true
+ $('#timeStamp').getAnimations().forEach(a=>a.cancel())
+ const {rows,columns}=report,n=rows.length
+ const places=new Set(rows.map(r=>r.m.shop)).size
+ const count=rows.reduce((v,r)=>v+cardPhotos(r.m).length,0)
+ const headline=$('#headline'),highlights=$('#highlights')
+ const previous=headline.textContent
+ const welcome={all:'今天，和谁一起吃？',work:'今天，和同事吃点什么？',friends:'这次，约哪家？',love:'今天，我们吃什么？'}
+ const heading={all:'一起吃了',work:'和同事吃了',friends:'和朋友吃了',love:'我们一起吃了'}
+ const named=scope==='all'||presetLabel(scope)
+ const name=spaces[scope].name
+ const lead=named?heading[scope]:['家人','球友','老同学','同学','爸妈','室友'].includes(name)?'和'+name+'吃了':'一起吃了'
+ headline.innerHTML=n?`${esc(lead)} <em>${n}</em> 顿饭`:named?welcome[scope]:'第一顿，想吃点什么？'
+ highlights.innerHTML=n?`<span>${columns.length} 位饭搭子</span><span>${places} 家餐厅</span>${count?`<span>${count} 张照片</span>`:''}`:''
+ if(previous!==headline.textContent)motion(headline.querySelector('em'),[{opacity:.2,transform:'translateY(8px) rotateX(80deg)'},{opacity:1,transform:'none'}],500)
+ const i=Math.max(0,rows.findIndex(r=>r.m.id===selectedMeal))
+ const m=rows[i]?.m
+ selectedMeal=m?.id??null
+ const page=[selectedMeal,...range,scope,together,coverKey(memoryOf(m)),...cardPhotos(m)].join('|')
+ if(lastPage!==page){
+  if(lastPage&&!direction)direction=1
+  lastPage=page;photoIndex=coverIndex(memoryOf(m))
+ }
+ const hasMeals=book.meals.some(item=>inScope(item))
+ const group=spaces[shareScope()].name
+ const mixed=scope==='all'&&rows.some(r=>r.m.space!==m?.space)
+ $('#viewMode').disabled=!together&&(!hasMeals||(!m&&scope==='all'))
+ $('#viewMode').title=together?'返回记账':'只展示「'+group+'」日记'
+ $('#copyShares').innerHTML=icon('copy')+'复制分摊'+(mixed?' · '+esc(group):'')
+ $('#copyShares').title='只复制「'+group+'」日记的分摊'
+ $('#makePost').disabled=!n
+ $('#makePost').title=n?'只用「'+group+'」日记的聚餐生成回忆小票':'这段时间还没有聚餐'
+ $('#ribbon').title=n?'拧一下，生成回忆小票':'拧一下'
+ $('#pager').hidden=n<2
+ setText('#pageNo',pad(n-i)+' / '+pad(n))
+ const edit=$('#editStory'),content=$('#storyContent')
+ edit.hidden=!m||together
+ if(m){
+  const memo=memoryOf(m),weekday='日一二三四五六'[new Date(m.date+'T12:00:00Z').getUTCDay()]
+  $('#when').innerHTML=(scope==='all'?`<span id="bookBadge" data-journal="${m.space}" data-tone="${spaces[m.space].theme}">${badge(m.space)}</span>`:'')+icon('calendar')+dateText(m.date)+'　周'+weekday
+  const attendees=m.ids.map(id=>esc(displayName(member(id))))
+  content.innerHTML=`<h3>${esc(m.shop)}</h3><div class="guests">${icon('people')}<span>${attendees.join('、')}</span></div>${memo.text?`<p class="excerpt">${esc(memo.text)}</p>`:''}`
+  edit.dataset.id=m.id
+  edit.innerHTML=icon(memo.text||memo.photos.length?'pen':'camera')+(memo.text||memo.photos.length?'编辑小记':'补照片和小记')
+ }else{
+  const label=spaces[scope].name
+  setText('#when',scope==='all'?'聚餐日记':label.endsWith('日记')?label:label+'日记')
+  content.innerHTML=hasMeals?'<h3>这段时间还没有聚餐</h3><button class="ghost" data-act="period" data-mode="all">翻看全部聚餐</button>':'<h3>留住第一顿饭的回忆</h3><p class="intro">记下饭店和同桌的人，再添一张照片，写几句趣事。</p>'
+ }
+ drawCover(m,direction).catch(fail)
+ if(direction){
+  content.getAnimations().forEach(a=>a.cancel())
+  motion(content,[{opacity:.15,transform:`translateX(${direction*24}px)`},{opacity:1,transform:'none'}],420)
+ }
+}
+function switchView(){
+ if(!noChanges())return
+ ++galleryRequest
+ if(!together){returnScope=scope;scope=shareScope()}
+ else{scope=returnScope;returnScope=null}
+ together=!together;exposeShares=false
+ document.body.classList.toggle('together',together)
+ $('#toast').hidden=true
+ const toggle=$('#viewMode')
+ toggle.setAttribute('aria-pressed',together)
+ toggle.innerHTML=together?icon('pen')+'返回记账':icon('play')+'一起看'
+ setText('#showShares','显示分摊');$('#showShares').setAttribute('aria-expanded',false)
+ render(true);twist(together?1:-1);revealCover(together?1:-1)
+ motion($('#storyContent'),[{opacity:0,transform:'translateY(14px)'},{opacity:1,transform:'none'}],510)
+}
+function switchShares(){
+ if(!together)return
+ exposeShares=!exposeShares
+ setText('#showShares',exposeShares?'收起分摊':'显示分摊')
+ $('#showShares').setAttribute('aria-expanded',exposeShares)
+ const before=stage.getBoundingClientRect()
+ $('#tablePanel').hidden=!exposeShares
+ const after=stage.getBoundingClientRect()
+ if(after.width&&before.width!==after.width){
+  const x=before.x+before.width/2-after.x-after.width/2,y=before.y+before.height/2-after.y-after.height/2
+  motion(stage,[{transform:'translate('+x+'px,'+y+'px) scale('+before.width/after.width+') rotate(-5deg)'},{transform:'none'}],465)
+  motion($('#storyContent'),[{opacity:0,transform:'translateX(26px)'},{opacity:1,transform:'none'}],430)
+ }
+ twist(exposeShares?1:-1)
+ if(exposeShares){
+  motion($('#tablePanel'),[{opacity:0,transform:'perspective(1400px) translateY(14px) rotateX(-9deg)'},{opacity:1,transform:'none'}],410)
+  $('#tablePanel').scrollIntoView({behavior:reduced.matches?'instant':'smooth',block:'nearest'})
+ }
+}
+accounts.addEventListener('close',()=>{$('#toast').hidden=true;document.body.append($('#toast'))})
+accounts.addEventListener('click',e=>{
+ if(e.target!==accounts)return
+ const r=accounts.getBoundingClientRect()
+ if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)accounts.close()
+})
+document.addEventListener('keydown',e=>{
+ if(!(e.target instanceof Element)||!report||e.altKey||e.metaKey||e.ctrlKey||e.isComposing||busy||journalPanel.open||editor.open||accounts.open||$('#postcard').open||e.target.closest('input,textarea,select,#sheet'))return
+ if(!['ArrowLeft','ArrowRight'].includes(e.key))return
+ const forward=e.key==='ArrowRight'
+ if(modal.open){
+  if(modal.classList.contains('photo'))modal.querySelector(forward?'[data-act=picNext]':'[data-act=picPrev]').click()
+  return
+ }
+ e.preventDefault();turnPage(forward?1:-1)
+})
+const stage=$('#stage')
+stage.addEventListener('pointermove',e=>{
+ if(reduced.matches||e.pointerType==='touch')return
+ const r=stage.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5
+ stage.style.setProperty('--lean',(-y*15)+'deg')
+ stage.style.setProperty('--yaw',(x*19)+'deg')
+ stage.style.setProperty('--light',(x*120+50)+'%')
+})
+stage.addEventListener('pointerleave',()=>{stage.removeAttribute('style')})
+function celebrate(){
+ $('#toast').hidden=true
+ twist()
+ const r=stage.getBoundingClientRect()
+ if(r.top>innerHeight||r.bottom<0)notify('已保存到聚餐日记')
+ if(reduced.matches||typeof stage.animate!=='function')return
+ for(let i=0;i<19;i++){
+  const p=document.createElement('i'),a=Math.PI*2*i/19,dist=(.38+.31*Math.random())*r.width
+  p.className='confetti'
+  p.style.cssText=`left:${r.left+r.width*.52}px;top:${r.top+r.height*.54}px;background:${['#ffc250','#15a078','#ef8666','#97d479'][i%4]}`
+  document.body.append(p)
+  const x=Math.cos(a)*dist,y=Math.sin(a)*dist*.8
+  const flight=p.animate([{opacity:0,transform:'scale(.3)'},{offset:.24,opacity:1},{offset:.58,opacity:.92,transform:`translate(${x*.8}px,${y*.8-12}px) rotate(${i*29}deg)`},{opacity:0,transform:`translate(${x}px,${y+39}px) rotate(${i*43}deg) scale(.38)`}],{duration:670+Math.random()*380,easing:'cubic-bezier(.17,.51,.36,.97)'})
+  flight.onfinish=flight.oncancel=()=>p.remove()
+ }
+}
+
+function setRange(){
+ const now=today()
+ range=mode==='all'?['0000','9999']:period(now,mode,offset)
+ const [a,b]=range
+ setText('#range',mode==='all'?'全部日期':mode==='month'?a.slice(0,4)+' 年 '+Number(a.slice(5,7))+' 月':dateText(a)+' – '+dateText(b).slice(a.slice(0,4)===b.slice(0,4)?5:0))
+ $('.segment').style.setProperty('--active',mode==='week'?0:mode==='month'?1:2)
+ for(const el of $$('.segment [data-mode]')){
+  const chosen=mode===el.dataset.mode
+  el.classList.toggle('on',chosen);el.setAttribute('aria-pressed',chosen)
+  el.textContent=el.dataset.mode==='all'?'全部':(chosen&&offset?'按':'本')+(el.dataset.mode==='week'?'周':'月')
+ }
+ $('[data-act="prev"]').hidden=mode==='all'
+ $('[data-act="next"]').hidden=mode==='all'
+ $('[data-act="next"]').disabled=offset===0
+}
+function summarize(key=scope){
+ const people=new Map(book.people.filter(p=>!p.id||inScope(p,key)).map(p=>[p.id,{...p,name:displayName(p),total:0,due:0,received:0,lines:[]}]))
+ const rows=book.meals.filter(m=>inScope(m,key)&&m.date>=range[0]&&m.date<=range[1]).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id).map(m=>{
+  const fixed=changes.has(m.id)?inCents(changes.get(m.id)):m.fixed
+  const plan=allocate(m.total,m.ids,fixed)
+  const shares=new Map((plan.shares||[]).map(s=>[s.id,s.fee]))
+  for(const id of m.ids){
+   const p=people.get(id),fee=shares.get(id)||0,paid=m.paid[id]
+   p.total+=fee
+   if(id!==0){if(paid)p.received+=fee;else p.due+=fee}
+   p.lines.push({m,fee,paid,manual:id in fixed})
+  }
+  return {m,shares,error:plan.error,fixed}
+ })
+ const columns=Array.from(people.values()).filter(p=>p.lines.length)
+ if(key==='all'){
+  const names=new Map()
+  for(const p of columns)names.set(p.name,(names.get(p.name)||0)+1)
+  for(const p of columns)if(p.id&&names.get(p.name)>1)p.name+='（'+spaces[p.space].name+'）'
+ }
+ const total=rows.reduce((v,r)=>v+r.m.total,0),due=sum(columns,'due'),mine=people.get(0).total,received=sum(columns,'received')
+ const bad=rows.find(r=>r.error)
+ if(!bad&&mine+received+due!==total)throw Error('分摊校验失败，操作已停止。')
+ return {rows,columns,total,due,mine,received,bad}
+}
+function iconButton(act,id,title,pic){
+ return `<button data-act="${act}" data-id="${id}" title="${esc(title)}" aria-label="${esc(title)}">${icon(pic)}</button>`
+}
+function sheetHTML(){
+ const {rows,columns}=report
+ if(!rows.length)return ''
+ const body=rows.map(({m,shares})=>{
+  const frozen=locked(m),title=esc(m.shop)
+  const cells=columns.map(p=>{
+   if(!shares.has(p.id))return '<td class="share"><span class="miss">—</span></td>'
+   const n=shares.get(p.id)
+   if(together||frozen)return `<td class="share read-fee">${cash(n)}</td>`
+   return `<td class="share"><input class="fee-input" aria-label="${title} · ${esc(p.name)}" inputmode="decimal" maxlength="10" autocomplete="off" data-person="${p.id}" value="${p.id in m.fixed?cash(m.fixed[p.id]):''}"></td>`
+  }).join('')
+  return `<tr data-meal="${m.id}">
+   <td>${together?`<span class="shop-label">${title}</span>`:`<button class="shop-btn truncate" data-act="details" data-id="${m.id}" title="${title} · 查看明细">${title}</button>`}<small>${dateText(m.date).slice(mode==='all'?0:5)} · ${m.ids.length} 人${scope==='all'?`<span class="book-dot" data-journal="${m.space}" data-tone="${spaces[m.space].theme}" title="${esc(spaces[m.space].name)}">${esc(spaces[m.space].name)}</span>`:''}</small></td>
+   <td class="money">${cash(m.total)}</td>${cells}
+   ${together?'':`<td class="edit">
+   ${m.pics.length?iconButton('photo',m.id,'凭证 '+m.pics.length+' 张','picture'):''}
+   ${frozen?`<button class="tiny" data-act="details" data-id="${m.id}">查看</button>`:iconButton('edit',m.id,'修改这顿饭','pen')}
+   </td>`}</tr>`
+ }).join('')
+ return `<table aria-label="分摊总表"><thead><tr><th>饭店 / 日期</th><th>总额</th>${columns.map(p=>`<th class="who" title="${esc(p.name)}">${esc(p.name)}</th>`).join('')}${together?'':'<th>操作</th>'}</tr></thead><tbody>${body}</tbody>${rows.length>1?'<tfoot></tfoot>':''}</table>`
+}
+function paintLedger(){
+ const {rows,columns,bad,total,mine,due,received}=report
+ setText('#accountRange',spaces[scope].name+' · '+$('#range').textContent)
+ const totals=$('#bySpace')
+ totals.hidden=scope!=='all'||!rows.length
+ totals.innerHTML=totals.hidden?'':journals.map(k=>{
+  const group=rows.filter(r=>r.m.space===k)
+  return group.length?`<span><span class="member-book" data-journal="${k}" data-tone="${spaces[k].theme}">${badge(k)}</span>${group.length} 顿 <b>${yuan(group.reduce((v,r)=>v+r.m.total,0))}</b></span>`:''
+ }).join('')
+ $('#tablePanel').hidden=!rows.length||(together&&!exposeShares)
+ $('#showShares').hidden=!together||!rows.length
+ $('#copyShares').hidden=!!changes.size
+ for(const [key,value] of Object.entries({total,mine:bad?null:mine,due:bad?null:due,received})){
+  const el=$('#'+key),previous=el.textContent
+  el.textContent=value===null?'—':yuan(value)
+  el.classList.toggle('long',el.textContent.length>=10)
+  lightAmount(el,previous)
+ }
+ $('#pending').hidden=changes.size===0
+ $('#apply').disabled=!!bad
+ $('#pendingText').classList.toggle('error',!!bad)
+ setText('#pendingText',bad?bad.m.shop+' · '+bad.error:changes.size+' 顿有调整，合计为预览值')
+ $('#tableHint').hidden=together||!!changes.size||!rows.some(r=>!locked(r.m))
+ for(const row of $$('#sheet tbody tr')){
+  const {m,shares,error,fixed}=rows[row.sectionRowIndex]
+  row.classList.toggle('dirty',changes.has(m.id))
+  row.classList.toggle('bad-row',!!error)
+  for(const field of row.querySelectorAll('[data-person]')){
+   const pid=+field.dataset.person
+   applyInput(field,shares.get(pid),pid in fixed)
+   field.classList.toggle('invalid',!!error&&pid in fixed)
+  }
+ }
+ if(rows.length>1)$('#sheet tfoot').innerHTML=`<tr><td>合计</td><td>${cash(total)}</td>${columns.map(p=>`<td class="who">${bad?'—':cash(p.total)}</td>`).join('')}${together?'':'<td></td>'}</tr>`
+ const others=columns.filter(p=>p.id!==0).sort((a,b)=>b.due-a.due)
+ $('#paymentPanel').hidden=!others.length
+ $('#copyDue').hidden=!!bad||!due||changes.size>0
+ $('#payList').innerHTML=bad?'<div class="empty">请先核对上方金额。</div>':others.map(p=>`<div class="pay">
+  <span class="avatar">${esc([...p.name][0])}</span><span class="name truncate" title="${esc(p.name)}">${esc(p.name)}</span>
+  <span class="details">${p.lines.length} 顿${p.received?' · 已收 '+yuan(p.received):''}</span>
+  <span class="need">${p.due?'待收 <b>'+yuan(p.due)+'</b>':'<span class="paid">已结清</span>'}</span>
+  <div class="actions"><button class="tiny" data-act="person" data-id="${p.id}">明细</button>
+  <button class="ghost" data-act="collect" data-id="${p.id}" ${!p.due?'hidden':changes.size?'disabled':''}>确认收齐</button></div>
+ </div>`).join('')
+}
+function render(keepPosition=false){
+ const sheet=$('#sheet'),left=sheet.scrollLeft,top=sheet.scrollTop
+ setRange();paintSpaces();report=summarize()
+ sheet.innerHTML=sheetHTML();paintLedger();renderJournal();sharing.offerSync()
+ if(keepPosition){sheet.scrollLeft=left;sheet.scrollTop=top}
+}
+$('#sheet').oninput=e=>{
+ const input=e.target
+ if(!input.matches('input[data-person]'))return
+ const id=+input.closest('tr').dataset.meal,m=meal(id),pid=+input.dataset.person
+ if(locked(m)||draft.id===id){
+  input.value=pid in m.fixed?cash(m.fixed[pid]):''
+  return notify('请在左侧完成本餐的修改。')
+ }
+ const raw=changes.get(id)||priceFields(m.fixed)
+ newRaw(raw,pid,input.value)
+ const fixed=inCents(raw)
+ if(Object.keys(fixed).length===Object.keys(m.fixed).length&&Object.entries(fixed).every(([k,v])=>v===m.fixed[k]))changes.delete(id)
+ else changes.set(id,raw)
+ report=summarize();paintLedger()
+}
+$('#sheet').onkeydown=e=>{
+ if(e.key==='Enter'&&!e.isComposing&&changes.size&&!busy)applyChanges().catch(fail)
+ if(e.key==='Escape'&&e.target.dataset.person!==undefined){
+  changes.delete(+e.target.closest('tr').dataset.meal);render(true)
+ }
+}
+async function applyChanges(){
+ if(!changes.size)return
+ const next=copy(book)
+ for(const [id,raw] of changes){
+  const m=next.meals.find(x=>x.id===id)
+  if(!m||locked(m)||draft.id===id)throw Error('请先结束这顿饭的修改或撤销收款。')
+  m.fixed=inCents(raw)
+  const plan=allocate(m.total,m.ids,m.fixed)
+  if(plan.error)return notify(m.shop+' · '+plan.error)
+ }
+ await store(next);changes.clear();render(true);twist();notify('分摊已更新')
+}
+
+
+// One compact editor for the tab bar and its live ribbon preview.
+const journalPanel=$('#journalPanel'),journalForm=$('#journalForm'),journalName=$('#journalName')
+let editingKey=null,selectedTheme='home',fromList=false,previewTwist=null
+const suggestions=[['家人','home'],['老同学','flower'],['球友','orbit'],['旅行','orbit'],['一个人','work'],['周末小队','friends']]
+const inDraft=k=>paused.has(k)||(draft.space===k&&(dirty||draft.id!==null))
+const deletable=k=>journals.includes(k)&&!presets.some(j=>j.key===k)&&!inDraft(k)&&
+ !book.meals.some(m=>m.space===k)&&!book.people.some(p=>p.space===k)
+const taken=name=>journals.some(k=>k!==editingKey&&normalizedName(spaces[k].name)===normalizedName(name))
+$('#ribbonChoices').innerHTML=Object.entries(themes).map(([key,t])=>`<button type="button" data-act="theme" data-tone="${key}" aria-pressed="false">${icon(t.icon)}${t.name}</button>`).join('')
+function previewName(showError=false){
+ const name=journalName.value.trim()
+ const issue=invalidName(name)||(taken(name)?'已经有这个板块了，请换个名字。':'')
+ setText('#previewName',Array.from(name).slice(0,12).join('')||'新板块')
+ setText('#nameLength',nameSize(name)+' / 12')
+ const visible=!!issue&&(showError||!!name)
+ $('#journalIssue').hidden=!visible;setText('#journalIssue',visible?issue:'')
+ journalName.setAttribute('aria-invalid',visible)
+ return !issue
+}
+function chooseTheme(key){
+ selectedTheme=key
+ const preview=$('#journalPreview')
+ changeTone(preview,preview,key)
+ for(const button of $$('#ribbonChoices button'))button.setAttribute('aria-pressed',button.dataset.tone===key)
+ if(!previewTwist)previewTwist=drawEmblem($('#journalRibbon'),()=>selectedTheme)
+ previewTwist()
+}
+function openJournalForm(key=null){
+ if(!noChanges())return
+ fromList=journalPanel.open
+ editingKey=key
+ const j=key?spaces[key]:null
+ $('#journalManager').hidden=true;journalForm.hidden=false
+ setText('#journalTitle',j?'编辑板块':'添加板块')
+ setText('#saveJournal',j?'保存修改':draft.id?'创建板块':'创建并进入')
+ setText('#cancelJournal',fromList?'返回':'取消')
+ $('#removeJournal').hidden=!j||!deletable(key)
+ journalName.value=j?.name||''
+ const picks=j?[]:suggestions.filter(([name])=>!taken(name)).slice(0,4)
+ $('#quickNames').innerHTML=picks.map(([name,theme])=>`<button type="button" data-act="suggest" data-tone="${theme}">${name}</button>`).join('')
+ setText('#previewLine',j?'原有记录和分摊保持不变':'独立名单 · 汇入全部日记')
+ previewName()
+ if(!journalPanel.open)journalPanel.showModal()
+ chooseTheme(j?.theme||picks[0]?.[1]||'home')
+ journalName.focus();journalName.select()
+}
+journalName.addEventListener('input',()=>previewName())
+function manageJournals(focusKey=null){
+ if(!noChanges())return
+ const list=$('#journalList'),scroll=focusKey?list.scrollTop:0
+ setText('#journalTitle','管理板块')
+ journalForm.hidden=true;$('#journalManager').hidden=false
+ const totals=new Map()
+ for(const m of book.meals)totals.set(m.space,(totals.get(m.space)||0)+1)
+ list.innerHTML=journals.map((key,i)=>{
+  const j=spaces[key],name=esc(j.name)
+  return `<div class="journal-row" data-tone="${j.theme}">
+   <button class="jump" data-act="enterJournal" data-key="${key}" aria-label="进入${name}" aria-current="${scope===key}">
+    <i>${icon(j.icon)}</i><span><b>${name}</b><small>${totals.get(key)||0} 顿${j.tucked?' · 已收起':''}${inDraft(key)?' · 有草稿':''}</small></span>
+   </button>
+   <button class="tiny" title="移到首位" aria-label="将${name}移到首位" data-act="firstJournal" data-key="${key}" ${!i&&!j.tucked?'disabled':''}>${icon('top')}</button>
+   <button class="tiny" data-act="tuckJournal" data-key="${key}" aria-label="${j.tucked?'显示':'收起'}${name}">${j.tucked?'显示':'收起'}</button>
+   <button class="tiny" data-act="editJournal" data-key="${key}" aria-label="编辑${name}">编辑</button>
+  </div>`
+ }).join('')
+ if(!journalPanel.open)journalPanel.showModal()
+ list.scrollTop=scroll
+ if(focusKey)list.querySelector('[data-act="enterJournal"][data-key="'+focusKey+'"]')?.focus({preventScroll:true})
+}
+async function saveJournal(){
+ if(busy)return
+ if(!previewName(true)){journalName.focus();return}
+ const key=editingKey||'j-'+crypto.randomUUID(),next=copy(book)
+ const meta={key,name:journalName.value.trim(),theme:selectedTheme}
+ if(editingKey)Object.assign(next.journals.find(j=>j.key===key),meta)
+ else next.journals.push(meta)
+ await store(next)
+ if(editingKey){
+  render(true);twist()
+  manageJournals(key)
+ }else{
+  journalPanel.close()
+  if(draft.id){render(true);notify('已添加「'+meta.name+'」，当前聚餐仍在编辑。');return}
+  switchJournal(key)
+  const tab=$('#journalTabs [data-journal="'+key+'"]')
+  motion(tab,[{opacity:.1,transform:'translateY(6px) rotate(-5deg)'},{opacity:1,transform:'none'}],380)
+  tab?.focus({preventScroll:true})
+ }
+}
+journalForm.onsubmit=e=>{e.preventDefault();saveJournal().catch(fail)}
+async function changeJournalList(action,key){
+ const next=copy(book),i=next.journals.findIndex(j=>j.key===key)
+ if(i<0)return
+ const j=next.journals[i]
+ if(action==='removeJournal'){
+  if(!deletable(key)||!confirm('确定删除空板块「'+j.name+'」？'))return
+  next.journals.splice(i,1)
+ }else if(action==='firstJournal'){
+  j.tucked=false
+  next.journals.unshift(...next.journals.splice(i,1))
+ }else j.tucked=!j.tucked
+ await store(next)
+ if(key===scope&&(j.tucked||action==='removeJournal'))scope='all'
+ if(!spaces[draft.space]||(draft.space===key&&j.tucked&&!inDraft(key)))changeEntry(firstJournal())
+ render(true);twist()
+ manageJournals(action==='firstJournal'||action==='removeJournal'?null:key)
+}
+journalPanel.addEventListener('cancel',e=>{if(busy)e.preventDefault()})
+journalPanel.addEventListener('click',e=>{
+ if(e.target!==journalPanel||busy)return
+ const r=journalPanel.getBoundingClientRect()
+ if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)journalPanel.close()
+})
+function dialog(title,html,cls=''){
+ modal.className=cls
+ modal.innerHTML=`<div class="between title"><h2 class="text">${esc(title)}</h2><button data-act="close" class="x" aria-label="关闭">×</button></div>${html}`
+ if(!modal.open)modal.showModal()
+}
+modal.addEventListener('click',e=>{if(e.target===modal&&!modal.classList.contains('sending')){
+ const r=modal.getBoundingClientRect()
+ if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)modal.close()
+}})
+function members(){
+ dialog('人员管理',`<p class="notice">改名只影响所属日记。隐藏后不再出现在新聚餐的名单里，旧账不变。</p>
+ ${book.people.filter(p=>!p.id||inScope(p)).map(p=>`<div class="flex item">
+ ${p.id&&scope==='all'?`<span class="member-book" data-journal="${p.space}" data-tone="${spaces[p.space].theme}">${badge(p.space)}</span>`:'' }
+ <span class="grow text">${esc(displayName(p))}${p.hidden?'（已隐藏）':''}</span>
+ ${!p.id?'<small>垫付人</small>':`<button data-act="rename" data-id="${p.id}">改名</button>
+ <button data-act="hide" data-id="${p.id}">${p.hidden?'显示':'隐藏'}</button>`}
+ </div>`).join('')}<p class="notice">在左侧「参与人」处可一次添加多人。</p>`)
+}
+async function manage(id,rename){
+ if(!id)return
+ const b=copy(book),p=b.people.find(x=>x.id===id)
+ if(rename){
+  const name=prompt('修改姓名',p.name)?.trim()
+  if(!name||name===p.name)return
+  if(name==='我'||name.length>20||b.people.some(x=>(!x.id||x.space===p.space)&&x.name===name))return alert('请使用不重复的姓名，最多 20 个字。')
+  p.name=name
+ }else{
+  if(!p.hidden&&paused.get(p.space)?.draft.ids.includes(id))return alert('请先在「'+spaces[p.space].name+'」的草稿中取消勾选此人。')
+  if(!p.hidden&&draft.ids.includes(id)&&dirty)return alert('请先在左侧取消勾选此人。')
+  p.hidden=!p.hidden
+ }
+ await store(b)
+ if(p.hidden&&!draft.id){draft.ids=draft.ids.filter(x=>x!==id);delete draft.raw[id]}
+ renderDiners();render(true);members()
+}
+let galleryRequest=0
+function showCoverStatus(button,chosen){
+ button.disabled=chosen
+ button.innerHTML=icon('star')+(chosen?'当前封面':'设为封面')
+ button.title=chosen?'这张照片是日记和小票的默认封面':'用这张照片作为日记和小票的默认封面'
+}
+async function saveCover(mid,key,button,request){
+ if(together||busy||mid!==selectedMeal||request!==galleryRequest)return
+ const next=copy(book),memo=next.meals.find(m=>m.id===mid)?.memory
+ if(!memo?.photos.includes(key)||coverKey(memo)===key)return
+ if(draft.id===mid&&!draft.memory.photos.includes(key))return alert('这张照片已从左侧草稿移除。请先保存或取消修改。')
+ memo.cover=key
+ button.disabled=true
+ try{await store(next)}catch(e){button.disabled=false;throw e}
+ if(draft.id===mid)draft.memory.cover=key
+ // Refresh references without rebuilding the table over any unsaved split edits.
+ report=summarize()
+ photoIndex=coverIndex(memo)
+ renderJournal(1)
+ if(button.isConnected&&request===galleryRequest){
+  showCoverStatus(button,true)
+  motion(button.querySelector('svg'),[{transform:'scale(.6) rotate(-40deg)'},{offset:.62,transform:'scale(1.28) rotate(9deg)'},{transform:'none'}],380)
+ }
+}
+async function moveToAlbum(key,temporary){
+ const target=temporary?draft:book.meals.find(m=>m.pics.includes(key))
+ if(!target||!target.pics.includes(key)||busy||together)return
+ if(!temporary&&(draft.id===target.id||paused.has(target.space)))return notify('请先在左侧保存或取消编辑。')
+ if(memoryOf(target).photos.length>=5)return alert('相册已有 5 张聚餐照，请先腾出位置。')
+ if(!confirm('将这张图从私人凭证移到聚餐相册并设为封面？之后生成小票或分享照片时会使用它。'))return
+ const b=temporary?null:copy(book)
+ const item=temporary?draft:b.meals.find(m=>m.id===target.id)
+ item.memory??={photos:[],text:''}
+ item.pics=item.pics.filter(k=>k!==key)
+ item.memory.photos.push(key);item.memory.cover=key
+ if(temporary){
+  const pic=draftPhotos.get(key)
+  if(pic.file)draftSnaps.set(key,pic.file)
+  URL.revokeObjectURL(pic.url);draftPhotos.delete(key)
+  dirty=true;draftLabel();drawPhotos()
+ }else{
+  await store(b);selectedMeal=item.id;render(true)
+ }
+ modal.close();notify(temporary?'已设为聚餐封面，保存这顿饭后生效。':'已设为聚餐封面，更新分享后同事可见。')
+}
+async function showPhoto(keys,i=0,temporary=false,mid=null){
+ const fromCard=mid!==null
+ const memory=fromCard&&memoryOf(meal(mid)).photos.includes(keys[i])
+ if((together&&!memory)||!keys[i])return
+ const key=keys[i],request=++galleryRequest,label=memory?'聚餐照':'凭证'
+ const url=temporary?draftPhotos.get(key)?.url:URL.createObjectURL(await readPhoto(key))
+ if(!url)return
+ if(request!==galleryRequest||(!memory&&together)||(fromCard&&mid!==selectedMeal)){if(!temporary)URL.revokeObjectURL(url);return}
+ dialog(label+' '+(i+1)+' / '+keys.length,`<img alt="${label}" src="${url}">
+ <div class="between bottom"><button data-act="picPrev" ${i?'':'disabled'}>上一张</button><a href="${url}" download="${label}-${i+1}">保存图片</a><button data-act="picNext" ${i<keys.length-1?'':'disabled'}>下一张</button></div>`,'photo')
+ if(!temporary)modal.addEventListener('close',()=>URL.revokeObjectURL(url),{once:true})
+ if(!memory&&!together){
+  const promote=document.createElement('button')
+  promote.className='ghost';promote.textContent='转为聚餐封面'
+  promote.onclick=()=>moveToAlbum(key,temporary).catch(fail)
+  modal.querySelector('.title .x').before(promote)
+ }
+ if(memory&&!together&&memoryOf(meal(mid)).photos.length>1){
+  const button=document.createElement('button')
+  button.id='setCover';button.className='cover-pick';button.setAttribute('aria-live','polite')
+  showCoverStatus(button,key===coverKey(memoryOf(meal(mid))))
+  button.onclick=()=>saveCover(mid,key,button,request).catch(fail)
+  modal.querySelector('.title .x').before(button)
+ }
+ for(const [act,step] of [['picPrev',-1],['picNext',1]])modal.querySelector('[data-act="'+act+'"]').onclick=()=>{if(!busy)showPhoto(keys,i+step,temporary,mid).catch(fail)}
+}
+modal.addEventListener('close',()=>{if(!modal.open){++galleryRequest;modal.replaceChildren()}})
+// Re-key the same allocations and payment dates. Photo keys and order stay untouched.
+async function relocate(m){
+ const key=$('#shiftSpace').value
+ if(!journals.includes(key)||key===m.space||!noChanges())return
+ if(draft.id===m.id)return alert('请先在左侧完成或取消这顿饭的修改。')
+ const b=copy(book),item=b.meals.find(x=>x.id===m.id),map=new Map([[0,0]]),matched=[]
+ for(const id of item.ids){
+  if(!id)continue
+  const name=member(id).name
+  let p=b.people.find(x=>x.id&&x.space===key&&x.name===name)
+  if(p)matched.push(name)
+  else{p={name,id:nextId(b.people),space:key};b.people.push(p)}
+  map.set(id,p.id)
+ }
+ const question=`将「${m.shop}」从「${spaces[m.space].name}」移到「${spaces[key].name}」？\n分摊、收款记录、照片、小记和凭证会一起移动。`
+ if(!confirm(question+(matched.length?'\n将与目标日记中的同名成员合并统计，请确认是同一人：'+matched.join('、'):'')))return
+ const convert=obj=>Object.fromEntries(Object.entries(obj).map(([id,v])=>[map.get(+id),v]))
+ item.space=key;item.ids=item.ids.map(id=>map.get(id))
+ item.fixed=convert(item.fixed);item.paid=convert(item.paid)
+ await store(b)
+ modal.close()
+ if(!dirty&&!draft.id)resetForm()
+ else if(!draft.id)renderDiners()
+ if(scope==='all')selectedMeal=m.id
+ render();twist()
+ notify('已移到「'+spaces[key].name+'」日记')
+}
+function showMeal(m,privateView=false){
+ const {shares}=allocate(m.total,m.ids,m.fixed)
+ dialog(m.shop,`<div class="between"><span>${m.date} · ${m.ids.length} 人</span><h2>${yuan(m.total)}</h2></div>
+ <p class="notice text">${esc(m.note)}</p>
+ ${m.pics.length?`<button class="ghost" data-act="photo" data-id="${m.id}">${icon('picture')} 查看 ${m.pics.length} 张凭证</button>`:''}
+ <div class="group">${shares.map(s=>`<div class="between item">
+  <span class="grow text">${esc(displayName(member(s.id)))}${privateView&&s.manual?' · 指定':''}${privateView&&m.paid[s.id]?'<small>'+m.paid[s.id]+' 已收</small>':''}</span>
+  <b>${yuan(s.fee)}</b>${privateView?paymentButton(m,s.id,s.fee,'meal'):''}
+ </div>`).join('')}</div>
+ ${!privateView?`<div class="flex wrap"><button class="ghost" data-act="overview" data-id="${m.id}">${icon('receipt')}个人对账</button><button data-act="showStory" data-id="${m.id}">${icon('camera')}查看小记</button></div>`:''}
+ ${!privateView?`<div class="shift-row flex"><label for="shiftSpace">所属日记</label><select id="shiftSpace" aria-label="移动到日记">${optionsFor(m.space)}</select><button data-act="relocate" class="ghost" data-id="${m.id}" disabled>移动到此日记</button></div>`:''}
+ ${privateView&&locked(m)?'<p class="notice">本餐有已收款项。修改或删除前，请先撤销本餐的收款记录。</p>':''}
+ <div class="between bottom"><button class="danger" data-act="erase" data-id="${m.id}" ${locked(m)?'disabled':''}>删除这顿饭</button>
+ <button class="primary" data-act="edit" data-id="${m.id}" ${locked(m)?'disabled':''}>编辑这顿饭</button></div>`)
+ if(!privateView)$('#shiftSpace').onchange=e=>{$('[data-act="relocate"]').disabled=e.target.value===m.space}
+}
+function paymentButton(m,id,fee,source){
+ if(!id||!fee)return `<span class="small">${!id?'垫付人':'免付'}</span>`
+ return `<button class="ghost" data-act="pay" data-id="${id}" data-mid="${m.id}" data-source="${source}">${m.paid[id]?'撤销收款':'确认已收'}</button>`
+}
+const statement=id=>report.columns.find(p=>p.id===id)
+function personDetail(id){
+ const p=statement(id)
+ dialog(p.name+'的聚餐明细',`<p class="notice">${$('#range').textContent} · ${p.lines.length} 顿</p>
+ <div class="between"><span>分摊 ${yuan(p.total)} · 已收 ${yuan(p.received)}</span><b>待收 ${yuan(p.due)}</b></div>
+ ${p.lines.map(l=>`<div class="between item">
+  <span class="grow text">${esc(l.m.shop)}<small>${l.m.date} · ${l.manual?'指定金额':l.m.ids.length+' 人参与'}${l.paid?' · '+l.paid+' 已收':''}</small></span><b>${yuan(l.fee)}</b>${paymentButton(l.m,id,l.fee,'person')}</div>`).join('')}
+ <div class="between bottom"><button data-act="copy" data-id="${id}">复制明细</button><button class="primary" data-act="collect" data-id="${id}" ${!p.due?'disabled':''}>确认收齐 ${yuan(p.due)}</button></div>`)
+}
+async function pay(id,mid,source){
+ if(!noChanges()||!id)return
+ const p=statement(id)
+ const lines=p.lines.filter(l=>l.fee>0&&(mid?l.m.id===mid:!l.paid))
+ if(!lines.length)return
+ if(lines.some(l=>l.m.id===draft.id))return alert('有一笔账正在左侧编辑，请先完成修改。')
+ const undo=!!lines[0].paid
+ if(!confirm(`${undo?'撤销收款记录':'确认已收到转账'}？\n${p.name} · ${mid?lines[0].m.shop:$('#range').textContent} · ${lines.length} 顿 · ${yuan(sum(lines,'fee'))}`))return
+ const b=copy(book)
+ for(const l of lines){
+  const m=b.meals.find(x=>x.id===l.m.id)
+  if(undo)delete m.paid[id];else m.paid[id]=today()
+ }
+ await store(b);render(true);twist(undo?-1:1)
+ if(modal.open){if(source==='meal')showMeal(meal(mid),true);else personDetail(id)}
+ else notify(undo?'已撤销收款':'已记录收款')
+}
+async function erase(m){
+ if(locked(m)||!noChanges())return
+ if(draft.id===m.id&&dirty)return alert('请先取消左侧修改。')
+ if(!confirm('删除 '+m.date+' 的「'+m.shop+'」及其小记、照片和凭证？此操作不能撤销。'))return
+ const next=copy(book)
+ next.meals=next.meals.filter(r=>r.id!==m.id)
+ await store(next);modal.close()
+ if(draft.id===m.id||(!dirty&&!draft.id))resetForm()
+ render();notify('已删除这顿饭')
+}
+async function copyList(id){
+ const rows=[$('#range').textContent+' · 聚餐对账']
+ if(id){
+  const p=statement(id)
+  rows.push(p.name+' · '+p.lines.length+' 顿')
+  for(const l of p.lines)rows.push(l.m.date+' '+l.m.shop+' · 总额 '+yuan(l.m.total)+' / '+l.m.ids.length+' 人 · 分摊 '+yuan(l.fee)+(l.manual?'（指定）':'')+(!l.fee?' 免付':l.paid?' 已收':' 待收'))
+  rows.push('分摊 '+yuan(p.total)+'，已收 '+yuan(p.received)+'，待收 '+yuan(p.due))
+ }else{
+  for(const p of report.columns.filter(p=>p.due))rows.push(p.name+' '+yuan(p.due))
+  rows.push('待收合计 '+yuan(report.due))
+ }
+ return copyText(rows.join('\n'))
+}
+function copyShares(){
+ const shared=scope==='all'?summarize(shareScope()):report
+ if(!noChanges()||!shared.rows.length)return
+ const rows=[$('#range').textContent+' · 一起吃了 '+shared.rows.length+' 顿饭']
+ for(const {m} of [...shared.rows].reverse())rows.push(dateText(m.date).slice(5)+'  '+m.shop+'  '+yuan(m.total))
+ rows.push('合计 '+yuan(shared.total),'','每人分摊')
+ for(const p of shared.columns)rows.push(p.name+'  '+yuan(p.total))
+ rows.push('','下次再一起吃饭！')
+ return copyText(rows.join('\n'))
+}
+async function copyText(text){
+ try{
+  await navigator.clipboard.writeText(text)
+  if(modal.open)modal.close()
+  notify('已复制到剪贴板',true)
+ }catch{
+  dialog('请按 Ctrl + C 复制',`<textarea style="height:220px" readonly>${esc(text)}</textarea>`)
+  modal.querySelector('textarea').select()
+ }
+}
+// The publisher profile is kept outside backups. Sharing is distinct from owner sync.
+const sharing=(()=>{
+ const endpoint=location.origin
+ const publisherHash='e9188b6ad6937ede4f091eb08c10aa4728fbf7c557cbc1b5d0d82c7467e8ec34' // FANDA_SHARE_HASH
+ const dbKey='sharing:'+publisherHash
+ const utf=new TextEncoder()
+ const digest=s=>crypto.subtle.digest('SHA-256',utf.encode(s))
+ const hex=ab=>Array.from(new Uint8Array(ab),v=>v.toString(16).padStart(2,'0')).join('')
+ const newCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(20)),n=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n&31]).join('')
+ const write=data=>new Promise((resolve,reject)=>{
+  const tx=db.transaction('books','readwrite')
+  tx.oncomplete=resolve;tx.onabort=()=>reject(Error('无法保存本机发布配置。'))
+  tx.objectStore('books').put(data,dbKey)
+ })
+ async function photo(key){
+  const image=await createImageBitmap(await readPhoto(key))
+  try{
+   const c=document.createElement('canvas'),scale=Math.min(1,720/Math.max(image.width,image.height))
+   c.width=Math.max(1,Math.round(image.width*scale));c.height=Math.max(1,Math.round(image.height*scale))
+   const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(image,0,0,c.width,c.height)
+   return c.toDataURL('image/jpeg',.88)
+  }finally{image.close()}
+ }
+ async function payload(key,rows,start,end,opts){
+  const meals=[],files=[]
+  let size=0
+  for(const m of rows){
+   if(m.space!==key)throw Error('板块发生变化，请重新打开。')
+   const item={shop:m.shop,date:m.date,count:m.ids.length}
+   if(opts.total||opts.shares)item.total=m.total
+   if(opts.shares){
+    const split=allocate(m.total,m.ids,m.fixed)
+    if(split.error)throw Error(split.error)
+    item.shares=split.shares.map(({id,fee})=>{
+     const p=member(id)
+     if(!p||id!==0&&p.space!==key)throw Error('请检查参与人的板块。')
+     return [displayName(p),fee]
+    })
+   }
+   const memo=memoryOf(m)
+   if(opts.story&&memo.text)item.story=memo.text
+   if(opts.photo&&coverKey(memo)){
+    const keys=selectedPhotos(memo,opts.full)
+    item.photos=[];item.originals=[];item.cover=keys.indexOf(coverKey(memo))
+    for(const photoKey of keys){
+     const file=await readPhoto(photoKey)
+     if(!mediaTypes.includes(file.type)||file.size>16777216||!file.size)throw Error('原图格式或大小异常，请检查这顿饭的照片。')
+     item.originals.push({type:file.type,offset:size,length:file.size+28})
+     files.push(file)
+     size+=file.size+28
+     if(size>88*1024*1024)throw Error('原图超过 88 MB，请缩短日期范围。')
+     const src=await photo(photoKey)
+     item.photos.push(src)
+    }
+   }
+   meals.push(item)
+  }
+  const order=opts.shares?book.people.filter(p=>rows.some(m=>m.ids.includes(p.id))).map(p=>displayName(p)):[]
+  return {index:{title:spaces[key].name,theme:spaces[key].theme,start,end,time:Date.now(),meals,order},files}
+ }
+ function selectedPhotos(memo,full){
+  const key=coverKey(memo)
+  return !key?[]:full?memo.photos.slice():[key]
+ }
+ async function request(action,id,token,code,clear,packOnly=false){
+  const headers={'x-publish':token}
+  let body
+  if(action==='publish'){
+   const secret=id+'.'+code
+   headers['x-proof']=hex(await digest('access.'+secret))
+   const aes=await crypto.subtle.importKey('raw',await digest('data.'+secret),'AES-GCM',false,['encrypt'])
+   const seal=async bytes=>{
+    const iv=crypto.getRandomValues(new Uint8Array(12))
+    const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},aes,bytes)
+    return new Blob([iv,encrypted])
+   }
+   const chunks=[],refs=clear.index.meals.flatMap(m=>m.originals||[])
+   for(const [i,f] of clear.files.entries()){
+    const bytes=await f.arrayBuffer()
+    refs[i].sha=hex(await crypto.subtle.digest('SHA-256',bytes))
+    chunks.push(await seal(bytes))
+   }
+   const index=await seal(utf.encode(JSON.stringify(clear.index)))
+   if(index.size>8388608)throw Error('预览图较多，请缩短日期范围。')
+   if(chunks.length)headers['x-index-size']=String(index.size)
+   body=new Blob([index,...chunks],{type:'application/octet-stream'})
+   if(body.size>88*1024*1024)throw Error('原图和日记合计超过 88 MB，请缩短日期范围。')
+   if(packOnly)return {body,size:index.size}
+  }
+  const res=await fetch(endpoint+'/api/'+action+'/'+id,{method:'POST',body,headers,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(240000)})
+  if(res.status===403)throw Error('发布身份已失效，请重新登录。')
+  if(res.status!==204)throw Error('服务未确认操作，请重试。')
+ }
+ // Attach the already published work diary on this device once, using the owner's key.
+ async function authorize(publish){
+  if(!publish?.token)return
+  const current=await read('books',dbKey)
+  if(!current?.token)await write({...publish,boards:{}})
+ }
+ async function attachWorkLink(profile){
+  const when=1797577972951
+  if(!profile?.token||profile.attachedWork===when)return
+  const id=profile.work||hex(await digest('board.'+profile.token+'.work')).slice(0,32)
+  const bytes=new Uint8Array(await digest('first-work.20261218.'+profile.token))
+  const code=profile.code||Array.from(bytes.slice(0,20),n=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n&31]).join('')
+  if(hex(await digest('verify.'+id+'.'+code))!=='96d40755672e0ed20ce5582719e9fc33fcba571735c6ed81a0ff01350557a2ac')return
+  if(!(profile.boards.work?.time>when)){
+   profile.boards.work={name:'同事',code,time:when,opts:{all:true,together:true,photo:true,full:true,shares:true,total:true}}
+  }
+  profile.attachedWork=when
+  await write(profile)
+ }
+ const jobKey='team-outbox-v1',ackKey='team-ack-v1'
+ function workSet(source=book){
+  const rows=source.meals.filter(m=>m.space==='work'&&m.ids.includes(0)&&m.ids.length>1)
+   .sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id)
+  const photos=rows.flatMap(m=>memoryOf(m).photos)
+  return {rows,photos}
+ }
+ // Compare only what coworkers are allowed to see.
+ function workView(source){
+  const {rows}=workSet(source)
+  if(!rows.length)return ''
+  const used=new Set(rows.flatMap(m=>m.ids))
+  const board=source.journals.find(j=>j.key==='work')
+  return JSON.stringify([board?.name,board?.theme,
+   source.people.filter(p=>used.has(p.id)).map(p=>[p.id,displayName(p)]),
+   rows.map(m=>[m.date,m.shop,m.total,m.ids,m.fixed,memoryOf(m).photos,coverKey(memoryOf(m))])])
+ }
+ function queueChange(books,before,after,force=false){
+  if(!force&&workView(before)===workView(after))return false
+  books.put(crypto.randomUUID(),jobKey)
+  return true
+ }
+ let note='',retry=false,uploading=false
+ function offerSync(){
+  const panel=$('#originalSync'),button=$('#syncWork')
+  panel.hidden=!endpoint||!personal.paired()||(scope!=='all'&&scope!=='work')
+  if(panel.hidden)return
+  setText('#syncNote',note||'同事链接 · 保存后自动更新聚餐照和分摊')
+  button.hidden=!retry
+  button.textContent='重试'
+  button.disabled=uploading
+  button.onclick=()=>personal.retryTeam()
+ }
+ function teamStatus(text,canRetry=false){
+  note=text;retry=canRetry;offerSync()
+ }
+ function markPending(){teamStatus('同事链接 · 等待同步照片和分摊')}
+ async function syncTeam(auth,base){
+  if(!base||uploading)return
+  const job=await read('books',jobKey)
+  if(!job||job===await read('books',ackKey))return
+  const rev=book.rev
+  const stable=async()=>book.rev===rev&&(await read('books','main'))?.rev===rev&&await read('books',jobKey)===job
+  if(!await stable())return
+  uploading=true
+  try{
+   teamStatus('同事链接 · 正在更新…')
+   const url=endpoint+'/api/personal/team'
+   const init={cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'}
+   const get=await fetch(url,{...init,headers:{'x-sync':auth},signal:AbortSignal.timeout(20000)})
+   if(get.status===404){teamStatus('同事链接 · 已停止分享，不会自动重新发布');return}
+   if(!get.ok)throw Error('暂时无法连接分享服务')
+   const {work,code,version}=await get.json()
+   if(!version||hex(await digest('verify.'+work+'.'+code))!=='96d40755672e0ed20ce5582719e9fc33fcba571735c6ed81a0ff01350557a2ac')throw Error('同事链接已变更，请核对分享设置')
+   if(!await stable())return
+   const {rows,photos}=workSet()
+   const receipts=new Set(book.meals.flatMap(m=>m.pics))
+   if(photos.some(k=>receipts.has(k)))throw Error('聚餐照与凭证重叠，请核对图片')
+   const flags={all:true,together:true,photo:true,full:true,total:true,shares:true,story:false}
+   const data=rows.length?await payload('work',rows,rows.at(-1).date,rows[0].date,flags):
+    {index:{title:'同事',theme:'work',time:Date.now(),meals:[],order:[]},files:[]}
+   if(data.files.length!==photos.length)throw Error('原图不完整')
+   const packed=await request('publish',work,null,code,data,true)
+   if(!await stable())return
+   const sent=await fetch(url,{...init,method:'POST',body:packed.body,headers:{
+    'x-sync':auth,'x-base':base,'x-team-base':version,'x-index-size':String(packed.size)
+   },signal:AbortSignal.timeout(240000)})
+   if(sent.status===404){teamStatus('同事链接 · 已停止分享，不会自动重新发布');return}
+   if(sent.status===409)throw Error('版本有变化，稍后自动重试')
+   if(sent.status!==204)throw Error('上传未确认，稍后自动重试')
+   // A later save has a distinct job ID. A late acknowledgement cannot clear it.
+   await new Promise((ok,no)=>{
+    const tx=db.transaction('books','readwrite')
+    tx.objectStore('books').put(job,ackKey)
+    tx.oncomplete=ok;tx.onabort=()=>no(tx.error)
+   })
+   if(await stable())teamStatus('同事链接已更新 · '+rows.length+' 顿 · '+photos.length+' 张聚餐照')
+  }catch(e){
+   if(job===await read('books',jobKey))teamStatus('同事链接待更新 · '+(e instanceof TypeError||e.name==='TimeoutError'?'网络未连通，稍后自动重试':e.message),true)
+  }finally{uploading=false;offerSync()}
+ }
+ async function open(selected=shareScope()){
+  const profile=endpoint?await read('books',dbKey):{boards:{}}
+  if(!profile)return personal.askPassword(()=>open(selected))
+  await attachWorkLink(profile)
+  const choices=book.journals.map(j=>[j.key,j.name])
+  for(const [k,v] of Object.entries(profile.boards))if(!spaces[k])choices.push([k,v.name+'（仅可停止分享）'])
+  const key=choices.some(([k])=>k===selected)?selected:choices[0][0]
+  const old=profile.boards[key],id=key==='work'&&profile.work?profile.work:hex(await digest('board.'+profile.token+'.'+key)).slice(0,32)
+  const url=endpoint+'/#'+id,opts=key==='work'&&old?.time===1797577972951?{all:true,together:true,photo:true,full:true,shares:true,total:true}:old?.opts||{}
+  const team=key==='work'&&old?.time&&hex(await digest('verify.'+id+'.'+old.code))==='96d40755672e0ed20ce5582719e9fc33fcba571735c6ed81a0ff01350557a2ac'
+  const direct=team?endpoint+'/':old?.time?url+'-'+old.code:''
+  const options=[['story','回忆文字'],['photo','聚餐照'],['total','餐费总额'],['shares','人名和个人分摊']]
+  dialog('发布日记',`<div id="pub">
+   <select id="pubBoard" aria-label="分享板块">${choices.map(([k,v])=>`<option value="${esc(k)}" ${key===k?'selected':''}>${esc(v)}</option>`).join('')}</select>
+   <div id="pubSaved" ${old?.time?'':'hidden'}>
+    <div id="pubWhen">${old?.time?'上次发布 · '+esc(new Date(old.time).toLocaleString()):''}</div>
+    <div class="directActions"><a id="openDirect" href="${esc(direct)}" target="_blank" rel="noopener noreferrer">打开日记</a><button id="copyDirect">${team?'复制同事网址':'复制分享链接'}</button></div>
+    <input readonly id="pubDirect" aria-label="一键分享链接" value="${esc(direct)}" hidden>
+    <div class="notice">${team?'同事打开首页，输入约好的密码即可查看。':'拿到链接即可查看，不用另外输入口令。只发给想分享的人。'}</div>
+    <details ${team?'hidden':''}><summary>分开发送链接和口令</summary>
+     <label>链接<input readonly id="pubURL" value="${esc(url)}"><button id="copyURL">复制链接</button></label>
+     <label>口令<input readonly id="pubCode" value="${esc(old?.code)}"><button id="copyCode">复制口令</button></label>
+    </details>
+   </div>
+   <div id="pubArea" ${spaces[key]?'':'hidden'}>
+    <select id="pubRange" aria-label="发布日期范围"><option value="range">当前时段 · ${range.join(' 至 ')}</option><option value="all" ${opts.all?'selected':''}>该板块全部日期</option></select>
+    <label class="flex" style="font-size:14px"><input type="checkbox" id="pubTogether" ${opts.together?'checked':''}>只选邵天祥也参加的多人饭局</label>
+    <p id="pubCount"></p>
+    <div class="pubFields">${options.map(([k,t])=>`<label><input type="checkbox" id="pub-${k}" ${opts[k]?'checked':''}>${t}</label>`).join('')}</div>
+    <label class="flex" id="pubFullRow"><input type="checkbox" id="pubFull" ${opts.full!==false?'checked':''}>全部聚餐照原图，保留顺序和封面（取消则只发封面原图）</label>
+    <details><summary>预览这次发布的内容</summary><div id="pubList"></div></details>
+    <p class="notice">${team?'同事网址已开启自动同步。手动选择仅对本次发布有效，下次保存同事饭局后会恢复全部同桌聚餐照和分摊。':'仅含已保存的饭局。发布会替换原链接的内容。'}发票、私人备注和收款记录不公开。</p>
+   </div>
+   <p id="pubMsg" role="status" aria-live="polite">${old&&!old.time?'上次操作未确认，请重试发布或停止分享。':''}</p>
+   <div class="between"><button id="pubStop" class="danger">停止分享</button><button id="pubGo" class="primary" ${spaces[key]?'':'hidden'}>${old?.time?'更新原链接':'发布日记'}</button></div>
+  </div>`,'pubDialog')
+  const msg=$('#pubMsg'),go=$('#pubGo'),stop=$('#pubStop')
+  if(!endpoint){
+   go.hidden=stop.hidden=true
+   msg.textContent='当前仅本机预览。绑定公网分享站后即可发布，详见《公网分享说明》。'
+   $('#pubArea details').open=true
+  }
+  $('#pubBoard').onchange=e=>open(e.target.value).catch(fail)
+  const copyOut=async sel=>{
+   const field=$(sel)
+   try{await navigator.clipboard.writeText(field.value);msg.textContent=sel==='#pubDirect'?(team?'同事网址已复制，请另行告知密码。':'分享链接已复制，朋友点开就能看。'):sel==='#pubCode'?'口令已复制。':'链接已复制。建议和口令分开发送。'}
+   catch{field.hidden=false;field.focus();field.select();msg.textContent='已选中，请按 Ctrl+C 复制。'}
+  }
+  $('#copyDirect').onclick=()=>copyOut('#pubDirect')
+  $('#copyURL').onclick=()=>copyOut('#pubURL')
+  $('#copyCode').onclick=()=>copyOut('#pubCode')
+  let rows,start,end
+  function preview(){
+   const all=$('#pubRange').value==='all'
+   const withOwner=$('#pubTogether').checked
+   rows=book.meals.filter(m=>m.space===key&&(!withOwner||m.ids.includes(0)&&m.ids.length>1)&&(all||m.date>=range[0]&&m.date<=range[1])).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id)
+   start=all?rows.at(-1)?.date:range[0]
+   end=all?rows[0]?.date:range[1]
+   go.disabled=!rows.length
+   $('#pubFullRow').hidden=!$('#pub-photo').checked
+   const photoCount=rows.reduce((n,m)=>n+($('#pubFull').checked?memoryOf(m).photos.length:Number(!!coverKey(memoryOf(m)))),0)
+   $('#pubCount').textContent=rows.length?rows.length+' 顿 · 日期、饭店和人数'+($('#pub-photo').checked?' · '+photoCount+' 张照片':'')+($('#pub-shares').checked?' · 个人分摊':''):withOwner?'这个时段没有邵天祥也参加的多人饭局':'这个时段还没有饭局'
+   if($('#pub-shares').checked)$('#pub-total').checked=true
+   $('#pub-total').disabled=$('#pub-shares').checked
+   $('#pubList').innerHTML=rows.map(m=>{
+    const memo=memoryOf(m)
+    const amounts=$('#pub-shares').checked?allocate(m.total,m.ids,m.fixed).shares.map(s=>esc(displayName(member(s.id)))+' ¥'+cash(s.fee)).join(' · '):''
+    const previews=$('#pub-photo').checked?selectedPhotos(memo,$('#pubFull').checked).map((photoKey,i)=>`<img width="64" height="48" style="object-fit:cover;border-radius:7px;margin:3px" alt="聚餐照 ${i+1}" data-cover-id="${m.id}" data-photo-index="${i}">`).join(''):''
+    return `<div class="item"><div>${previews}</div>${m.date} · ${esc(m.shop)} · ${m.ids.length} 人${$('#pub-total').checked?' · ¥'+cash(m.total):''}<div>${amounts}</div>${$('#pub-story').checked?esc(memo.text):''}</div>`
+   }).join('')
+   if($('#pubArea details').open)previewPhotos()
+  }
+  async function previewPhotos(){
+   for(const img of $$('#pubList img:not([src])')){
+    if(!img.isConnected)return
+    try{img.src=await photo(selectedPhotos(memoryOf(meal(Number(img.dataset.coverId))),$('#pubFull').checked)[Number(img.dataset.photoIndex)])}
+    catch{img.alt='图片缺失'}
+   }
+  }
+  $('#pubArea details').ontoggle=e=>{if(e.target.open)previewPhotos()}
+  if(old?.time)msg.textContent='下方的选择在更新后生效。'
+  $('#pubArea').onchange=preview;preview()
+  async function update(remove){
+   if(remove&&!confirm('停止这个板块的分享？原链接将无法再打开日记，已保存的副本无法收回。'))return
+   const cancel=e=>e.preventDefault()
+   modal.addEventListener('cancel',cancel)
+   modal.classList.add('sending')
+   const saved=Array.from(modal.querySelectorAll('button,input,select')).filter(b=>!b.disabled)
+   saved.forEach(b=>b.disabled=true)
+   msg.textContent=remove?'正在停止分享…':'正在加密发布…'
+   try{
+    const current=await read('books',dbKey)
+    if(JSON.stringify(current.boards[key])!==JSON.stringify(old))throw Error('另一个窗口已更新，请重新打开。')
+    if(remove){
+     await request('stop',id,profile.token)
+     delete current.boards[key]
+    }else{
+     const flags=Object.fromEntries(options.map(([k])=>[k,$('#pub-'+k).checked]))
+     flags.all=$('#pubRange').value==='all'
+     flags.together=$('#pubTogether').checked
+     flags.full=$('#pubFull').checked
+     const clear=await payload(key,rows,start,end,flags)
+     if((await read('books','main'))?.rev!==book.rev)throw Error('本机账本已更新，请刷新页面再发布。')
+     const code=old?.code||newCode()
+     if(!old){
+      current.boards[key]={name:spaces[key].name,code}
+      await write(current)
+     }
+     await request('publish',id,profile.token,code,clear)
+     current.boards[key]={name:spaces[key].name,code,opts:flags,time:Date.now()}
+    }
+    await write(current)
+    await open(key)
+    if(key==='work')teamStatus(remove?'同事链接 · 已停止分享':'同事链接已更新 · 后续保存自动同步')
+    $('#pubMsg').textContent=remove?'已停止分享，旧的分享链接已失效。':old?.time?'已更新，原链接继续有效。':'已发布，点「复制分享链接」即可分享。'
+    modal.scrollTop=0
+   }catch(e){msg.textContent=e instanceof TypeError||e.name==='TimeoutError'?'未收到站点确认，请检查网络后重试。':e.message}
+   finally{modal.classList.remove('sending');modal.removeEventListener('cancel',cancel);saved.forEach(b=>b.disabled=false)}
+  }
+  if(endpoint){
+   stop.onclick=()=>update(true)
+   go.onclick=()=>update(false)
+  }
+ }
+ return {open,offerSync,workSet,queueChange,jobKey,markPending,syncTeam,teamStatus,uploading:()=>uploading,authorize,endpoint,publisherHash,profile:()=>read('books',dbKey)}
+})()
+async function act(button){
+ const {act,mode:periodMode,key,source}=button.dataset
+ const id=Number(button.dataset.id),mid=Number(button.dataset.mid)
+ if(busy||!book||!draft)return
+ if(together&&!['close','view','shares','period','prev','next','older','newer','hop','openSnap','pickSnap','copyShares','post'].includes(act))return
+ switch(act){
+  case 'newJournal':return openJournalForm()
+  case 'manageJournals':return manageJournals()
+  case 'closeJournals':journalPanel.close();return
+  case 'cancelJournal':if(fromList)manageJournals(editingKey);else journalPanel.close();return
+  case 'suggest':
+   journalName.value=button.textContent;previewName();chooseTheme(button.dataset.tone)
+   journalName.focus();return
+  case 'theme':return chooseTheme(button.dataset.tone)
+  case 'editJournal':return openJournalForm(key)
+  case 'enterJournal':journalPanel.close();return switchJournal(key)
+  case 'removeJournal':return changeJournalList(act,editingKey)
+  case 'firstJournal':case 'tuckJournal':return changeJournalList(act,key)
+  case 'journal':return switchJournal(button.dataset.journal)
+  case 'relocate':return relocate(meal(id))
+  case 'hop':return surprise()
+  case 'post':twist();return postView.open()
+  case 'view':return switchView()
+  case 'shares':return switchShares()
+  case 'accounts':
+   if(noChanges())accounts.showModal()
+   return
+  case 'closeAccounts':accounts.close();return
+  case 'overview':showMeal(meal(id),true);return
+  case 'write':return writeStory(id||null)
+  case 'cancelStory':cancelStory();return
+  case 'saveStory':return saveStory()
+  case 'snap':$('#snapFiles').click();return
+  case 'removeSnap':removeSnap(key);return
+  case 'draftCover':
+   if(editingStory?.data.photos.includes(key)){
+    editingStory.data.cover=key
+    previewSnaps()
+    motion($('#snapList .cover-pick:disabled'),[{transform:'scale(.88)'},{transform:'scale(1)'}],250)
+   }
+   return
+  case 'older':case 'newer':return turnPage(act==='older'?-1:1)
+  case 'pickSnap':return chooseSnap(id)
+  case 'openSnap':return showPhoto(cardPhotos(meal(selectedMeal)),photoIndex,false,selectedMeal)
+  case 'showStory':
+   modal.close();selectedMeal=id;renderJournal(1);$('#album').scrollIntoView({block:'nearest'});return
+  case 'copyShares':return copyShares()
+  case 'close':modal.close();return
+  case 'members':if(noChanges())members();return
+  case 'rename':case 'hide':return manage(id,act==='rename')
+  case 'publish':
+   if(!together&&noChanges())return sharing.open()
+   return
+  case 'backup':
+   if(!noChanges())return
+   if((dirty||paused.size)&&!confirm('备份包含全部日记中已保存的记录，未保存的草稿不会导出。继续吗？'))return
+   return backup()
+  case 'restore':
+   if(paused.size)return notify('请先处理带圆点的日记中的草稿，再恢复备份。')
+   if(noChanges()&&cleanForm())$('#backupFile').click();return
+  case 'period':case 'prev':case 'next':
+   if(!noChanges())return
+   if(periodMode){mode=periodMode;offset=0}else offset=Math.min(0,offset+(act==='prev'?-1:1))
+   selectedMeal=null;render();twist(act==='prev'?-1:1)
+   if(!reduced.matches)$('#sheet').animate?.([{opacity:.58,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:240,easing:'ease-out'})
+   return
+  case 'add':return addPeople()
+  case 'all':choosePeople([...new Set([...draft.ids,...available().map(p=>p.id)])]);return
+  case 'none':choosePeople([]);return
+  case 'even':draft.raw={};dirty=true;renderDiners();return
+  case 'reset':
+   if(!dirty||confirm('放弃本次未保存的填写？'))resetForm()
+   return
+  case 'choose':$('#files').click();return
+  case 'removePic':
+   URL.revokeObjectURL(draftPhotos.get(key).url)
+   draftPhotos.delete(key);draft.pics=draft.pics.filter(k=>k!==key)
+   dirty=true;drawPhotos();return
+  case 'draftpic':return showPhoto(draft.pics,draft.pics.indexOf(key),true)
+  case 'save':return saveMeal()
+  case 'discard':changes.clear();render(true);return
+  case 'apply':return applyChanges()
+  case 'details':if(noChanges())showMeal(meal(id));return
+  case 'photo':return showPhoto(meal(id).pics)
+  case 'edit':modal.close();return editMeal(meal(id))
+  case 'erase':return erase(meal(id))
+  case 'person':if(noChanges())personDetail(id);return
+  case 'collect':return pay(id)
+  case 'pay':return pay(id,mid,source)
+  case 'copy':if(noChanges())return copyList(id)
+ }
+}
+document.addEventListener('click',e=>{
+ const button=e.target.closest('button[data-act]')
+ if(button&&!button.disabled)act(button).catch(fail)
+})
+$('#backupFile').onchange=e=>{const file=e.target.files[0];e.target.value='';restore(file).catch(fail)}
+document.addEventListener('focusin',e=>{
+ if(e.target.matches('input.fee-input'))e.target.select()
+})
+window.addEventListener('beforeunload',e=>{
+ if(busy||dirty||paused.size||changes.size||storyChanged()||personal.sending()){e.preventDefault();e.returnValue=''}
+})
+
+// The receipt editor never writes to the book. It can only resolve explicitly
+// selected memory photo keys. Private notes and invoice keys stay out of scope.
+const postView=(()=>{
+ const dialog=$('#postcard'),canvas=$('#postCanvas'),viewport=$('#postViewport')
+ const actions=[$('#postSave'),$('#postCopy'),$('#postMail')]
+ const MAX=31,defaultMessage='再忙，也要留点时间一起吃饭。'
+ const hint='仅用于本次分享。请检查照片和文字，原记录不会改变。'
+ let state=null,scheduled=0
+ function status(text=hint,warn=false){
+  setText('#postStatus',text);$('#postStatus').classList.toggle('error',warn)
+ }
+ function disable(value){
+  actions.forEach(button=>button.disabled=value)
+ }
+ function getTitle(){
+  if(mode==='all')return '聚餐回忆小票'
+  if(offset)return mode==='month'?Number(range[0].slice(5,7))+' 月回忆小票':'这周的回忆小票'
+  return mode==='month'?'本月回忆小票':'本周回忆小票'
+ }
+ function newItem({m}){
+  const memo=memoryOf(m)
+  return {id:m.id,shop:m.shop,caption:memo.text,publicTitle:m.shop,date:m.date,
+    guests:m.ids.slice(),photos:memo.photos.slice(),art:plateFor(m),photo:memo.photos.length?coverIndex(memo):-1,
+    picked:false,expanded:false}
+ }
+ function open(){
+  if(!report?.rows.length||dialog.open||busy||journalPanel.open||modal.open||editor.open||accounts.open)return
+  const sharing=shareScope()
+  const list=report.rows.filter(r=>r.m.space===sharing).map(newItem)
+  if(!list.length)return
+  const info=spaces[sharing],couple=sharing==='love'&&presetLabel(sharing)
+  $('#postTitle').innerHTML=icon('envelope')+'回忆小票 · '+esc(info.name)
+  const score=it=>(it.id===selectedMeal?3:0)+(it.photos.length?8:0)+(it.caption?1:0)
+  list.slice().sort((a,b)=>score(b)-score(a)).slice(0,3).forEach(it=>it.picked=true)
+  state={list,stock:['love','home'].includes(info.theme)?'clay':['friends','flower','orbit'].includes(info.theme)?'blue':'pine',generation:0,cache:new Map(),image:null,view:null,first:true,urls:new Set(),zoom:null}
+  $('#postSubject').value=couple?'我们的吃饭日记':getTitle()
+  $('#postTo').value=couple?'一起吃饭的你':'一起吃饭的你们'
+  $('#postLine').value=couple?'下一顿，还想和你一起。':defaultMessage
+  $('#postInvite').checked=true
+  for(const b of $$('#postThemes button'))b.setAttribute('aria-pressed',b.dataset.theme===state.stock)
+  setText('#pickAll',list.length>MAX?'最近 '+MAX+' 顿':'选全期')
+  $('#pickAll').hidden=$('#pickThis').hidden=list.length===1
+  setText('#postBlank','正在排版…');$('#postBlank').hidden=false
+  viewport.classList.remove('large');canvas.hidden=true
+  setText('#postSize','正在排版…');$('#postZoom').disabled=true
+  $('#postMeals').innerHTML=list.map((it,i)=>`<div class="post-meal" data-i="${i}">
+   <div class="line">
+    <label><input type="checkbox" data-choice ${it.picked?'checked':''} aria-label="选择 ${it.date} ${esc(it.shop)}">
+     <span class="grow"><b title="${esc(it.shop)}">${esc(it.shop)}</b>
+     <small>${dateText(it.date)} · ${it.photos.length?it.photos.length+' 张照片':'餐桌插画'}${it.caption?' · 有小记':''}</small></span>
+    </label>
+    <button class="tiny" data-tune aria-expanded="false" ${it.picked?'':'disabled'}>换图 / 改字</button>
+   </div>
+   <div class="post-edit" hidden>
+    <input type="text" data-title maxlength="40" value="${esc(it.shop)}" aria-label="第 ${i+1} 顿的展示店名" placeholder="展示店名">
+    <textarea data-caption maxlength="240" aria-label="第 ${i+1} 顿的分享小记" placeholder="在小票上写一句趣事">${esc(it.caption)}</textarea>
+    <div class="thumbs"></div>
+    <label class="post-import">＋ 临时选图<input type="file" data-attach accept="image/png,image/jpeg,image/webp" hidden></label>
+   </div>
+  </div>`).join('')
+  // Finish the album flip before the modal makes the underlying page inert.
+  $('#paperCover').getAnimations().forEach(a=>a.cancel())
+  dialog.showModal()
+  $('.post-body').scrollTop=$('#postMeals').scrollTop=0
+  schedule()
+ }
+ function close(){
+  if(!state)return
+  const s=state;state=null;cancelAnimationFrame(scheduled);scheduled=0
+  for(const u of s.urls)URL.revokeObjectURL(u)
+  s.cache.clear();s.image=null;s.view=null
+  $('#postMeals').replaceChildren()
+  canvas.hidden=true;canvas.width=1;canvas.height=1
+  if(dialog.open)dialog.close()
+ }
+ dialog.addEventListener('cancel',e=>{e.preventDefault();close()})
+ $('#postClose').onclick=close
+ function isCurrent(s,g){return state===s&&s.generation===g&&dialog.open}
+ function illustration(id){
+  return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(tableArt(id).replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" width="1224" height="870" '))
+ }
+ async function asset(s,it,j){
+  const key=it.photos[j],plate=(it.art+(j===-2?1:0))%4,id=key||'art'+plate
+  if(!s.cache.has(id)){
+   const pending=(async()=>{
+    const img=new Image()
+    if(key){
+     const photo=key instanceof Blob?key:await readPhoto(key)
+     if(s!==state)return null
+     img.src=URL.createObjectURL(photo);s.urls.add(img.src)
+    }else img.src=illustration(plate)
+    await img.decode()
+    return img
+   })()
+   s.cache.set(id,pending)
+  }
+  return s.cache.get(id)
+ }
+ function fit(){
+  if(!state||canvas.hidden)return
+  const w=viewport.clientWidth-22,h=viewport.clientHeight-24
+  if(w<1||h<1)return
+  const full=canvas.width,ratio=full/canvas.height
+  const fitted=Math.min(w,h*ratio)
+  const zoom=state.zoom??(fitted<w*.65)
+  viewport.classList.toggle('large',zoom)
+  const size=zoom?(fitted<w*.65?w:Math.min(full,Math.max(w,fitted*1.64))):fitted
+  canvas.style.width=Math.round(size)+'px'
+  $('#postZoom').disabled=false
+  $('#postZoom').setAttribute('aria-pressed',zoom)
+  $('#postZoom').innerHTML=icon('eye')+(zoom?'看全图':'放大预览')
+ }
+ function switchZoom(){
+  if(!state||canvas.hidden)return
+  state.zoom=!viewport.classList.contains('large')
+  fit();viewport.scrollLeft=(viewport.scrollWidth-viewport.clientWidth)/2;viewport.scrollTop=0
+ }
+ $('#postZoom').onclick=canvas.onclick=switchZoom
+ new ResizeObserver(fit).observe(viewport)
+ async function showChoices(row,it){
+  const s=state,group=row.querySelector('.thumbs')
+  if(group.childElementCount)return
+  for(const j of [...it.photos.keys(),-1,-2]){
+   const btn=document.createElement('button'),label=j<0?'插画 '+(-j):'第 '+(j+1)+' 张'
+   btn.dataset.pic=j;btn.title=label;btn.setAttribute('aria-label',label)
+   btn.setAttribute('aria-pressed',j===it.photo)
+   group.append(btn)
+   try{
+    const src=await asset(s,it,j)
+    if(s!==state)return
+    if(!btn.isConnected)return
+    const thumb=new Image()
+    thumb.className='post-thumb';thumb.alt=label;thumb.src=src.src;btn.append(thumb)
+   }catch{btn.disabled=true;btn.textContent='无法读取'}
+  }
+ }
+ function changePick(it,input){
+  if(input.checked&&state.list.filter(v=>v.picked).length>=MAX){
+   input.checked=false;status('每张小票最多选 '+MAX+' 顿，建议分几张保存。',true);return
+  }
+  it.picked=input.checked
+  syncChoice(input,it);schedule()
+ }
+ function syncChoice(input,it){
+  input.checked=it.picked
+  const tune=input.closest('.post-meal').querySelector('[data-tune]')
+  if(!it.picked&&it.expanded)tune.click()
+  tune.disabled=!it.picked
+ }
+ $('#postMeals').onchange=async e=>{
+  const row=e.target.closest('[data-i]')
+  if(!row||!state)return
+  const s=state,it=s.list[+row.dataset.i]
+  if(e.target.matches('[data-choice]'))changePick(it,e.target)
+  if(e.target.matches('[data-attach]')){
+   const file=e.target.files[0];e.target.value=''
+   if(!file)return
+   try{await validateImage(file)}catch{if(s===state)status('请选择不超过 16 MB 的 JPG、PNG 或 WebP 照片。',true);return}
+   if(s!==state)return
+   const last=it.photos.at(-1)
+   if(last instanceof Blob){
+    it.photos.pop()
+    const old=s.cache.get(last)
+    if(old)old.then(img=>{if(img){URL.revokeObjectURL(img.src);s.urls.delete(img.src)}}).catch(()=>{})
+    s.cache.delete(last)
+   }
+   it.photo=it.photos.push(file)-1
+   row.querySelector('.thumbs').replaceChildren()
+   showChoices(row,it);schedule()
+  }
+ }
+ $('#postMeals').onclick=e=>{
+  const row=e.target.closest('[data-i]'),btn=e.target.closest('button')
+  if(!row||!btn||!state)return
+  const it=state.list[+row.dataset.i]
+  if(btn.hasAttribute('data-tune')){
+   it.expanded=!it.expanded;row.querySelector('.post-edit').hidden=!it.expanded
+   btn.setAttribute('aria-expanded',it.expanded)
+   btn.textContent=it.expanded?'收起':'换图 / 改字'
+   if(it.expanded){
+    $('#postMeals').querySelectorAll('[data-tune][aria-expanded=true]').forEach(other=>{if(other!==btn)other.click()})
+    showChoices(row,it)
+    row.scrollIntoView({block:'nearest'})
+   }
+  }
+  if(btn.hasAttribute('data-pic')){
+   it.photo=+btn.dataset.pic
+   for(const b of row.querySelectorAll('[data-pic]'))b.setAttribute('aria-pressed',b===btn)
+   schedule()
+  }
+ }
+ dialog.oninput=e=>{
+  if(!state||e.target.matches('[data-choice],[data-attach]'))return
+  const row=e.target.closest('[data-i]')
+  if(row){
+   const it=state.list[+row.dataset.i]
+   if(e.target.hasAttribute('data-title'))it.publicTitle=e.target.value
+   if(e.target.hasAttribute('data-caption'))it.caption=e.target.value
+  }
+  schedule()
+ }
+ function pickMany(onlyThis){
+  state.list.forEach((it,i)=>{it.picked=onlyThis?it.id===selectedMeal:i<MAX})
+  $$('#postMeals [data-choice]').forEach((box,i)=>syncChoice(box,state.list[i]))
+  schedule()
+ }
+ $('#pickThis').onclick=()=>pickMany(true)
+ $('#pickAll').onclick=()=>pickMany(false)
+ $('#postThemes').onclick=e=>{
+  const button=e.target.closest('[data-theme]')
+  if(!state||!button)return
+  state.stock=button.dataset.theme
+  for(const b of $$('#postThemes button'))b.setAttribute('aria-pressed',b===button)
+  schedule()
+ }
+ function periodLabel(selected){
+  const a=selected[0].date,b=selected.at(-1).date
+  if(a===b)return dateText(a)
+  return dateText(a)+' – '+dateText(b).slice(a.slice(0,4)===b.slice(0,4)?5:0)
+ }
+ function schedule(){
+  const s=state
+  if(!s)return
+  const g=++s.generation
+  s.image=null;s.view=null;disable(true)
+  cancelAnimationFrame(scheduled)
+  const chosen=s.list.filter(v=>v.picked).reverse()
+  setText('#postCount',chosen.length+' / '+s.list.length+' 顿')
+  $('#postInviteRow').hidden=new Set(chosen.map(it=>flatten(it.publicTitle)||it.shop)).size<2
+  if(!chosen.length){
+   canvas.hidden=true;$('#postBlank').hidden=false;$('#postZoom').disabled=true
+   setText('#postBlank','选一顿想分享的饭');setText('#postSize','图片预览')
+   status('请至少选一顿饭。');return
+  }
+  status('正在排版…')
+  scheduled=requestAnimationFrame(()=>compose(s,g,chosen).catch(e=>{
+   if(!isCurrent(s,g))return
+   console.error(e);disable(true);canvas.hidden=true
+   $('#postBlank').hidden=false;setText('#postBlank','排版未完成')
+   status('生成失败，请减少勾选的餐次或更换照片。',true)
+  }))
+ }
+ async function compose(s,g,chosen){
+  const items=[],people=new Set()
+  let missing=false
+  for(const it of chosen){
+   let image,real=!!it.photos[it.photo]
+   try{image=await asset(s,it,it.photo)}
+   catch{
+    if(!isCurrent(s,g))return
+    image=await asset(s,it,-1);missing=true;real=false
+   }
+   if(!isCurrent(s,g))return
+   it.guests.forEach(id=>people.add(id))
+   const day='日一二三四五六'[new Date(it.date+'T12:00:00Z').getUTCDay()]
+   items.push({date:it.date,day,seats:it.guests.length,shop:flatten(it.publicTitle)||it.shop,text:flatten(it.caption),image,real})
+  }
+  const shops=[...new Set(items.map(i=>i.shop))]
+  const data={items,people:people.size,shops,stock:s.stock,subject:flatten($('#postSubject').value)||'聚餐回忆小票',
+   to:flatten($('#postTo').value)||'饭搭子们',dates:periodLabel(chosen),words:flatten($('#postLine').value),
+   invite:$('#postInvite').checked&&shops.length>1}
+  drawPaper(canvas,data)
+  canvas.hidden=false;$('#postBlank').hidden=true
+  canvas.setAttribute('aria-label',data.subject+'，'+data.dates+'，'+items.length+' 顿饭，'+people.size+' 位饭搭子')
+  setText('#postSize',canvas.width+' × '+canvas.height+'  ·  PNG')
+  fit()
+  if(s.first){
+   viewport.scrollTop=viewport.scrollLeft=0;s.first=false
+   motion(canvas,[{clipPath:'inset(0 0 92% 0)',opacity:.3,transform:'translateY(-7px)'},{clipPath:'inset(0)',opacity:1,transform:'none'}],630)
+  }
+  s.view=data;disable(false)
+  status(missing?'部分照片无法读取，已换成插画。请检查后再保存。':hint,missing)
+ }
+
+// Everything on the paper comes from a separate, public view of selected meals.
+const stocks={
+ pine:['#082e2b','#1b6650','#103f35','#bb492e','#ebaa51','#d6e7b7','#fffaf0','#fff4da'],
+ blue:['#112b50','#28638a','#113960','#bd422c','#e99e51','#c8e8fa','#fffcf3','#eef6fa'],
+ clay:['#69291e','#c05a37','#562c24','#aa4128','#e89944','#f3d982','#fff8eb','#ffeaca']
+}
+const bodyFont='"Noto Sans SC","Microsoft YaHei UI","PingFang SC",sans-serif'
+const titleFont='"Source Han Serif SC Heavy","Noto Serif SC","Songti SC","SimSun",serif'
+const digitFont='Georgia,"Times New Roman",serif'
+const cluster=typeof Intl.Segmenter==='function'?new Intl.Segmenter('zh',{granularity:'grapheme'}):null
+const splitChars=s=>cluster?Array.from(cluster.segment(s),t=>t.segment):Array.from(s)
+const flatten=s=>s.trim().replace(/\s+/g,' ')
+function drawPaper(out,data){
+ const {items,people,to,subject,words,dates,invite,shops,stock}=data
+ const [base,bg,ink,red,sun,leaf,cream,foot]=stocks[stock],W=1080,n=items.length
+ const c=out.getContext('2d',{alpha:false})
+ if(!c)throw Error('当前浏览器无法绘制图片。')
+ function layer(fn){c.save();fn();c.restore()}
+ function place(x,y,a,k,fn){layer(()=>{c.translate(x,y);c.rotate(a);c.scale(k,k);fn()})}
+ function box(x,y,w,h,col,r=0){c.fillStyle=col;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()}
+ function dot(x,y,r,col){c.beginPath();c.fillStyle=col;c.arc(x,y,r,0,Math.PI*2);c.fill()}
+ function line(x,y,xx,yy,col=ink,w=2,dash=[]){
+  c.lineWidth=w;c.strokeStyle=col;c.setLineDash(dash);c.beginPath();c.moveTo(x,y);c.lineTo(xx,yy);c.stroke();c.setLineDash([])
+ }
+ function shape(d,col,w=0){
+  const p=new Path2D(d)
+  if(w){c.strokeStyle=col;c.lineWidth=w;c.stroke(p)}else{c.fillStyle=col;c.fill(p)}
+ }
+ function txt(v,x,y,sz,color=ink,wt=600,fnt=bodyFont,align='left',max=835,spacing=0){
+  c.font=wt+' '+sz+'px '+fnt;c.fillStyle=color;c.textAlign=align;c.textBaseline='middle'
+  c.letterSpacing=spacing+'px';c.fillText(v,x,y,max);c.letterSpacing='0px'
+ }
+ function wrap(v,limit,sz,weight=500,font=bodyFont){
+  c.font=weight+' '+sz+'px '+font
+  const lines=[]
+  let s=''
+  for(const ch of splitChars(flatten(v))){
+   if(s&&c.measureText(s+ch).width>limit&&!/^[，。？！、；：’”）》」,.!?…]/.test(ch)){lines.push(s);s=''}
+   s+=ch
+  }
+  if(s)lines.push(s)
+  return lines
+ }
+ function star(x,y,size,col){place(x,y,.12,size,()=>shape('M0 -1Q.1 -.1 1 0Q.1 .1 0 1Q-.1 .1 -1 0Q-.1 -.1 0 -1',col))}
+ function bowl(x,y,k,col){
+  place(x,y,0,k,()=>{
+   c.lineCap='round';c.lineJoin='round'
+   shape('M-35 0H35A35 29 0 0 1 -35 0ZM-11 32H11M-16 -11Q-23 -19-16 -25M-1 -11Q-8 -19-1 -25M11 -10L32 -33M24 -9L42 -22',col,5.6)
+  })
+ }
+ function shade(blur,dy=8,a=.23){c.shadowColor='rgba(38,30,16,'+a+')';c.shadowBlur=blur*scale;c.shadowOffsetY=dy*scale}
+ const layout=items.map(it=>{
+  const name=wrap(it.shop,n===1?564:450,45,800)
+  const note=wrap(it.text,n===1?790:454,31)
+  const h=n===1?562+Math.max(0,note.length-1)*45+Math.max(0,name.length-1)*55:
+    Math.max(n===2?278:254,123+name.length*55+Math.max(note.length,1)*43)
+  return {it,name,note,h}
+ })
+ const message=wrap(words,754,37,800,titleFont)
+ const end=397+layout.reduce((s,l)=>s+l.h,0)
+ const tear=end+175
+ const hasVote=invite&&shops.length>1
+ const H=Math.max(1440,tear+(hasVote?312:287)+Math.max(0,(message.length-1)*54))
+ // A short card is 1440px wide. Keep very long month strips within canvas limits.
+ const scale=Math.min(4/3,15600/H)
+ out.width=Math.round(W*scale);out.height=Math.round(H*scale);c.scale(out.width/W,out.height/H)
+ let seed=1967
+ const rand=()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
+ const gradient=c.createLinearGradient(0,0,W,H)
+ gradient.addColorStop(0,base);gradient.addColorStop(.55,bg);gradient.addColorStop(1,base)
+ box(0,0,W,H,gradient)
+ for(let i=0;i<20;i++){
+  c.strokeStyle='#fff7c718';c.lineWidth=1.5;c.beginPath()
+  c.ellipse(672,762,519+i*24,330+i*23,-.63+.02*i,0,Math.PI*2);c.stroke()
+ }
+ for(const [x,y,s] of [[42,183,17],[26,212,8],[1040,487,14],[1022,H-210,19],[42,H-360,12],[770,H-32,12],[182,35,11]])star(x,y,s,'#ffe6a7')
+ const paper=new Path2D()
+ paper.moveTo(72,79)
+ for(let i=0;i<36;i++){paper.lineTo(85+i*26,66);paper.lineTo(98+i*26,79)}
+ paper.lineTo(1008,H-79)
+ for(let i=35;i>=0;i--){paper.lineTo(85+i*26,H-66);paper.lineTo(72+i*26,H-79)}
+ paper.closePath()
+ layer(()=>{shade(34,17,.32);c.fillStyle=cream;c.fill(paper)})
+ layer(()=>{
+  c.clip(paper)
+  const sheet=c.createLinearGradient(0,0,1080,1700)
+  sheet.addColorStop(0,cream);sheet.addColorStop(1,foot);box(72,52,936,H-104,sheet)
+  box(72,tear,936,H-tear,cream)
+  for(let i=0;i<Math.min(165000,H*35);i++){
+   c.fillStyle=rand()>.48?'#3c2f2009':'#ffffff6a';c.fillRect(70+rand()*940,54+rand()*H,rand()*2+.5,rand()*1.5+.7)
+  }
+  for(let i=0;i<28;i++){
+   const x=123+i*30
+   shape('M'+x+' 103l7 -10h17l-7 10Z',i%2?red+'b5':ink+'c4')
+  }
+  bowl(153,158,.63,ink);txt('饭搭日记',193,157,33,ink,780,bodyFont,'left',203,3)
+  line(373,157,505,157,ink+'43',1.8)
+  star(527,157,8,red)
+  const tSize=Math.min(87,Math.max(47,633/Math.max(splitChars(subject).length,1)))
+  txt(subject,126,250,tSize,ink,900,titleFont,'left',633,2.5)
+  // Perforated postage, sunset, hills and a bowl, followed by a cancellation mark.
+  place(871,212,.095,1,()=>{
+   layer(()=>{shade(7,2,.18);box(-79,-85,158,170,'#fffdf4')})
+   for(const a of [-1,1]){
+    for(let j=0;j<10;j++)dot(a*80,-76+j*17,4,cream)
+    for(let j=0;j<9;j++)dot(-68+j*17,a*85,4,cream)
+   }
+   box(-67,-74,134,148,ink)
+   box(-63,-70,126,139,leaf)
+   dot(19,-27,29,sun)
+   shape('M-63 -3 Q-35 -35 -8 -13 T63 -14 V70H-63Z',bg)
+   shape('M-63 19 Q-24 -7 1 10 T63 -3 V70H-63Z',ink)
+   bowl(-2,7,1.02,cream)
+   star(-42,-40,9,'#fffde7');star(43,29,7,sun)
+   line(-41,51,41,51,sun,2);dot(0,51,5,sun)
+  })
+  layer(()=>{
+   c.globalAlpha=.62
+   for(let i=0;i<3;i++)place(763,247+i*10,-.14,1,()=>shape('M0 0 Q15 -8 30 0T60 0T90 0T120 0',red,2.3))
+  })
+  txt('寄给',129,345,27,red,650);txt(to,211,345,32,ink,600,bodyFont,'left',369)
+  txt(dates,948,345,28,ink,600,bodyFont,'right',350)
+  line(126,396,954,396,ink+'82',2,[10,9])
+  function picture(item,x,y,w,h,angle){
+   place(x,y,angle,1,()=>{
+    layer(()=>{shade(16,6,.19);box(-w/2-11,-h/2-11,w+22,h+29,'#fff',3)})
+    const image=item.image
+    const iw=image.width,ih=image.height
+    layer(()=>{
+     c.beginPath();c.rect(-w/2,-h/2,w,h);c.clip()
+     const cover=Math.max(w/iw,h/ih),fit=Math.min(w/iw,h/ih)
+     const contain=item.real&&fit/cover<.78
+     if(contain){
+      c.drawImage(image,-iw*cover/2,-ih*cover/2,iw*cover,ih*cover)
+      box(-w/2,-h/2,w,h,ink+'aa')
+     }
+     const k=contain?fit:cover
+     c.drawImage(image,-iw*k/2,-ih*k/2,iw*k,ih*k)
+    })
+    place(0,-h/2-10,.056,1,()=>{
+     box(-59,-13,118,29,'#ffdb8bc7')
+     for(let i=-53;i<52;i+=10)line(i,-13,i+8,15,'#e7b6599e',2)
+    })
+   })
+  }
+  let y=397
+  for(const [i,{it,name,note,h}] of layout.entries()){
+   const index=pad(i+1),date=it.date.slice(5).replace('-','.')+'  周'+it.day
+   if(n===1){
+    picture(it,540,y+196,760,318,-.015)
+    txt(date,133,y+433,31,red,700,bodyFont,'left',213)
+    for(const [j,l] of name.entries())txt(l,950,y+431+j*55,46,ink,800,bodyFont,'right',560)
+    const first=y+502+(name.length-1)*55
+    if(note.length)note.forEach((v,j)=>txt(v,540,first+j*45,31,ink,500,bodyFont,'center',794))
+    else{line(309,first,483,first,ink+'5e',2);star(540,first,15,red);line(597,first,771,first,ink+'5e',2)}
+   }else{
+    const center=y+h/2
+    const block=58+name.length*55+(note.length?note.length*43:29)
+    const start=center-block/2+18
+    picture(it,291,center,290,n===2?197:181,i%2?.041:-.047)
+    txt(date,495,start,28,red,650)
+    txt(index,947,start-4,30,ink+'94',600,digitFont,'right',77,1)
+    name.forEach((v,j)=>txt(v,494,start+62+j*55,45,ink,800,bodyFont,'left',460))
+    const lineY=start+74+name.length*55
+    if(note.length)note.forEach((v,j)=>txt(v,495,lineY+j*43,31,ink,500,bodyFont,'left',458))
+    else txt(it.seats+' 人同桌',495,lineY-5,28,ink+'b6',500)
+   }
+   y+=h
+   if(i<n-1)line(130,y,950,y,ink+'27',1.5)
+  }
+  line(126,end,954,end,ink+'70',2,[9,8])
+  txt('合计',133,end+68,34,ink,650,bodyFont,'left',94,5)
+  txt(n,311,end+60,63,ink,700,digitFont,'right',86)
+  txt('顿',324,end+71,33)
+  txt(shops.length,458,end+60,63,ink,700,digitFont,'right',88)
+  txt('家店',469,end+71,33)
+  txt(people,638,end+60,63,ink,700,digitFont,'right',90)
+  txt('位饭搭子',648,end+71,33)
+  place(878,end+69,-.21,.82,()=>{
+   for(const r of [92,84]){
+    c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.strokeStyle=red;c.lineWidth=r===92?5:2;c.stroke()
+   }
+   txt('下次',0,-31,49,red,900,titleFont,'center',133,2)
+   txt('还约',0,24,49,red,900,titleFont,'center',133,2)
+   star(-65,-1,11,red);star(65,-1,11,red)
+   for(let i=0;i<1300;i++){
+    const a=rand()*Math.PI*2,r=rand()**.5*94
+    box(Math.cos(a)*r,Math.sin(a)*r,2+rand()*2,2,'#fff9e357')
+   }
+  })
+  line(73,tear,1007,tear,ink+'82',2,[13,11])
+  if(hasVote){
+   message.forEach((s,j)=>txt(s,540,tear+55+j*53,37,ink,800,titleFont,'center',772))
+   const py=tear+(message.length?54+message.length*53:79)
+   line(130,py,950,py,ink+'20',2)
+   txt('下顿约哪家？',131,py+47,31,red,670,bodyFont,'left',191)
+   for(let i=0;i<2;i++){
+    const x=384+308*i
+    dot(x,py+48,25,i?ink:red)
+    txt(i?'B':'A',x,py+45,29,cream,700,digitFont,'center')
+    txt(shops[i],x+43,py+47,33,ink,700,bodyFont,'left',220)
+   }
+  }else{
+   message.forEach((s,j)=>txt(s,540,tear+78+j*53,37,ink,800,titleFont,'center',775))
+   const py=tear+(message.length?91+message.length*53:104)
+   place(540,py,0,1,()=>{
+    line(-165,0,-51,0,ink+'55',1.75);line(51,0,165,0,ink+'55',1.75)
+    shape('M-21 -13H21V13H-21ZM-21 -13L0 3 21 -13',red,3.2)
+   })
+  }
+ })
+ for(const x of [72,1008])dot(x,tear,17,base)
+}
+
+ // Draft mail is an offline multipart file, with both a readable text version
+ // and the exact same PNG as the preview. It has no addresses or remote URLs.
+ function b64u(v){
+  const bytes=new TextEncoder().encode(v)
+  let binary=''
+  for(let i=0;i<bytes.length;i+=4096)binary+=String.fromCharCode(...bytes.subarray(i,i+4096))
+  return btoa(binary)
+ }
+ function lines64(v){return v.replace(/.{76}(?=.)/g,'$&\r\n')}
+ function emailText(data){
+  const {subject,dates,to,items,people,shops,invite,words}=data
+  const lines=[subject,dates,'寄给 '+to,'']
+  for(const i of items)lines.push(dateText(i.date)+' 周'+i.day+'  '+i.shop+(i.text?'\r\n'+i.text:''),'')
+  lines.push('合计 '+items.length+' 顿饭 · '+shops.length+' 家店 · '+people+' 位饭搭子')
+  if(words)lines.push('',words)
+  if(invite)lines.push('','下顿约哪家？','A  '+shops[0]+'    B  '+shops[1])
+  lines.push('','饭搭日记')
+  return lines.join('\r\n')
+ }
+ // Encode only when requested. Typing or picking photos does not queue full-size PNG encodes.
+ function makePNG(){
+  if(!state?.view)return null
+  if(state.image)return state.image
+  const url=canvas.toDataURL('image/png')
+  if(!url.startsWith('data:image/png;base64,'))throw Error('无法生成图片')
+  const binary=atob(url.slice(url.indexOf(',')+1)),bytes=new Uint8Array(binary.length)
+  for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i)
+  state.image=new Blob([bytes],{type:'image/png'})
+  return state.image
+ }
+ async function saveEmail(){
+  const s=state,v=s?.view,blob=makePNG()
+  if(!v||!blob)return
+  const id=crypto.randomUUID(),outer='fd-'+id,inner='pic-'+id,cid='memory-'+id+'@fanda.local'
+  const png=(await fileURL(blob)).split(',')[1]
+  if(state!==s||s.view!==v)return
+  const h=`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${esc(v.subject)}</title></head><body style="margin:0;background:#f1f4ef"><div style="max-width:690px;margin:auto"><img style="display:block;width:100%;height:auto" src="cid:${cid}" alt="${esc(v.subject+' · '+v.dates)}"></div></body></html>`
+  const content=[
+   'X-Unsent: 1','Date: '+new Date().toUTCString(),'Subject: =?UTF-8?B?'+b64u(v.subject)+'?=',
+   'MIME-Version: 1.0','Content-Type: multipart/alternative; boundary="'+outer+'"','',
+   '--'+outer,'Content-Type: text/plain; charset="UTF-8"','Content-Transfer-Encoding: base64','',lines64(b64u(emailText(v))),'',
+   '--'+outer,'Content-Type: multipart/related; type="text/html"; boundary="'+inner+'"','',
+   '--'+inner,'Content-Type: text/html; charset="UTF-8"','Content-Transfer-Encoding: base64','',lines64(b64u(h)),'',
+   '--'+inner,'Content-Type: image/png; name="memory.png"','Content-ID: <'+cid+'>','Content-Disposition: inline; filename="memory.png"',
+   'Content-Transfer-Encoding: base64','',lines64(png),'--'+inner+'--','--'+outer+'--',''
+  ].join('\r\n')
+  download(new Blob([content],{type:'message/rfc822'}),saveName(v)+'.eml')
+  status('已发起邮件草稿下载，未填写邮箱地址，也未发送。')
+ }
+ const saveName=v=>'饭搭日记-'+v.subject.replace(/[<>:"/\\|?*\x00-\x1f]/g,'')+'-'+v.items.at(-1).date
+ $('#postMail').onclick=()=>saveEmail().catch(()=>status('邮件生成失败，请改用保存高清图。',true))
+ $('#postSave').onclick=()=>{
+  if(!state?.view)return
+  try{download(makePNG(),saveName(state.view)+'.png')}catch{status('保存失败，请尝试减少餐次。',true);return}
+  status('已发起高清图片下载。可在浏览器下载记录中查看。')
+ }
+ $('#postCopy').onclick=async()=>{
+  const s=state
+  if(!s?.view)return
+  try{
+   const blob=makePNG()
+   await navigator.clipboard.write([new ClipboardItem({'image/png':blob})])
+   if(state===s&&s.image===blob)status('图片已复制，可以粘贴到聊天窗口。')
+  }catch{
+   if(state===s)status('浏览器未允许复制图片，请点「保存高清图」。',true)
+  }
+ }
+ return {open}
+})()
+
+$('#ribbon').addEventListener('click',()=>{
+ twist()
+ if(report?.rows.length){
+  const shown=report,mid=selectedMeal
+  if(reduced.matches)postView.open()
+  else setTimeout(()=>{if(shown===report&&mid===selectedMeal&&!document.querySelector('dialog[open]'))postView.open()},310)
+ }
+})
+// Personal sync uses its own encrypted index and original-size attachments.
+const personal=(()=>{
+ const desktop=location.protocol==='file:', origin=sharing.endpoint
+ const localOnly=!desktop&&new URLSearchParams(location.search).has('local')
+ const identity='personal-device-v1',stateKey='cloud-state-v1'
+ const run=$('#cloudRun'),open=$('#cloudWeb'),other=$('#cloudOther')
+ const enc=new TextEncoder(),dec=new TextDecoder()
+ const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('')
+ const digest=s=>hash(enc.encode(s))
+ let home,access,key,active=false,working=false,pending=false,again=false,conflict=null,timer,child,waiting=false
+ function status(text,error=false){
+  $('#cloudBar').toggleAttribute('data-error',error)
+  setText('#cloudState',text)
+ }
+ const unsaved=()=>busy||dirty||draft?.id!=null||paused.size||changes.size||together||document.querySelector('dialog[open]')||$('#addName').value.trim()
+ const put=(database,name,value)=>new Promise((ok,no)=>{
+  const tx=database.transaction('books','readwrite')
+  tx.objectStore('books').put(value,name)
+  tx.oncomplete=ok;tx.onabort=()=>no(tx.error||Error('无法保存同步配置'))
+ })
+ async function derive(token){
+  if(!/^[a-f0-9]{64}$/.test(token)||await digest(token)!==sharing.publisherHash)throw Error('登录信息无效，请重新输入密码。')
+  const raw=await crypto.subtle.digest('SHA-256',enc.encode('fanda-private-data-v1:'+token))
+  return {auth:await digest('fanda-private-access-v1:'+token),key:await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt'])}
+ }
+ async function use(device){
+  access=device.auth;key=device.key
+  active=true
+ }
+ const accountId=()=>$('meta[name="fanda-personal"]')?.content||localStorage.getItem('fanda-owner-account')||''
+ async function unlock(account,password){
+  const scope='fanda-login-v1:'+account
+  const material=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveBits'])
+  const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:enc.encode(scope),iterations:310000},material,512))
+  const proof=Array.from(bits.slice(0,32),v=>v.toString(16).padStart(2,'0')).join('')
+  const response=await fetch(origin+'/api/personal/login',{method:'POST',body:JSON.stringify({account,proof}),cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(25000)})
+  if(response.status===429)throw Error('尝试次数过多，请 10 分钟后重试。')
+  if(response.status===403)throw Error('密码不正确，请重试。')
+  if(!response.ok)throw Error('暂时无法连接，请稍后重试。')
+  const wrap=await crypto.subtle.importKey('raw',bits.slice(32),'AES-GCM',false,['decrypt'])
+  bits.fill(0)
+  const sealed=Uint8Array.from(atob(await response.text()),c=>c.charCodeAt(0))
+  const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:sealed.slice(0,12),additionalData:enc.encode(account)},wrap,sealed.slice(12))
+  const result=JSON.parse(dec.decode(bytes))
+  const raw=Uint8Array.from(result.raw.match(/../g),x=>parseInt(x,16))
+  const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt'])
+  raw.fill(0)
+  return {auth:result.auth,key,publish:result.publish,account}
+ }
+ function retryTeam(){return conflict?compare():sync()}
+ async function askPassword(onPublish=null){
+  if(!onPublish&&unsaved())return notify('请先保存当前修改，再登录。')
+  let id=accountId()
+  if(!id&&active&&onPublish){
+   try{
+    const response=await call('identity')
+    if(response.ok)id=await response.text()
+    if(!/^[a-f0-9]{32}$/.test(id))throw Error()
+   }catch{return notify('暂时无法核实发布权限，请检查网络后重试。')}
+  }
+  if(!id){dialog('连接个人账本','<p class="notice">请在自己的电脑上打开原账本，登录后点「打开网页版」连接此浏览器。同事可以直接在首页查看已分享的饭局。</p><a href="/" class="ghost">返回同事日记</a>','owner-login');return}
+  const count=desktop&&!onPublish?sharing.workSet().photos.length:0
+  dialog(count?'同步同事聚餐照':'登录饭搭日记',`<div class="owner-fields">
+   ${count?'<p class="notice">同步个人账本，并把同事板块的 '+count+' 张聚餐原图和分摊更新到原网址。凭证、备注和其他板块仅自己可见。</p>':''}
+   <label>账本密码<input id="ownerPassword" type="password" inputmode="numeric" autocomplete="current-password" placeholder="输入密码" maxlength="128"></label>
+   <p class="notice" id="loginFeedback" role="status">此浏览器会记住登录，换设备时再输入密码。</p>
+   <button class="primary" id="confirmLogin">${onPublish?'登录并继续':count?'同步同事聚餐照':'登录并同步'}</button>${count?'<button class="ghost" id="privateOnly">仅同步个人账本</button>':''}</div>`,'owner-login')
+  const input=$('#ownerPassword'),feedback=$('#loginFeedback'),submit=$('#confirmLogin')
+  let withPhotos=!!count
+  if(count)$('#privateOnly').onclick=()=>{if(!submit.disabled){withPhotos=false;submit.click();withPhotos=true}}
+  input.focus()
+  submit.onclick=async()=>{
+   if(submit.disabled)return
+   const account=id,sendPhotos=withPhotos
+   if(!input.value){feedback.textContent='请输入账本密码。';input.focus();return}
+   submit.disabled=true;feedback.textContent='正在登录…'
+   try{
+    const device=await unlock(account,input.value)
+    if(!modal.open||!submit.isConnected)return
+    input.value=''
+    localStorage.setItem('fanda-owner-account',account)
+    modal.close()
+    if(onPublish){
+     await sharing.authorize(device.publish)
+     if(active)await put(home,identity,device)
+     await onPublish()
+    }else await connect(device,sendPhotos)
+   }catch(e){
+    const message=e instanceof TypeError?'网络未连接，请稍后重试。':e.message
+    if(modal.open&&submit.isConnected){feedback.textContent=message;input.select()}
+    else status(message,true)
+   }finally{submit.disabled=false}
+  }
+  input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();submit.click()}}
+ }
+ async function connect(device,sendPhotos=false){
+  if(working||active)return
+  if(unsaved())throw Error('请先保存当前修改，再连接。')
+  status('正在连接个人账本…')
+  const response=await call('index',null,'',device.auth)
+  if(![200,404].includes(response.status))throw Error('连接失败，请检查网络后重试。')
+  if(response.body)await response.body.cancel()
+  if(unsaved())throw Error('请先保存当前修改，再连接。')
+  await put(home,identity,device)
+  if(device.account)try{localStorage.setItem('fanda-owner-account',device.account)}catch{}
+  if(desktop){
+   await sharing.authorize(device.publish);await use(device)
+   if(sendPhotos)await put(db,sharing.jobKey,crypto.randomUUID())
+   sharing.offerSync();startSync()
+  }
+  else{try{localStorage.setItem('fanda-paired-v1','yes')}catch{}location.replace('/edit?connected=1')}
+ }
+ async function prepare(){
+  home=db
+  if(localOnly)return
+  let device=await read('books',identity)
+  if(!device&&desktop){
+   const profile=await sharing.profile()
+   if(profile?.token&&await digest(profile.token)===sharing.publisherHash){
+    device=await derive(profile.token)
+    await put(home,identity,device)
+   }
+  }
+  if(!device)return
+  await use(device)
+  if(!desktop){
+   db=await openDB('fanda-personal-v1')
+   try{localStorage.setItem('fanda-paired-v1','yes')}catch{}
+  }
+  await sharing.authorize(device.publish)
+ }
+ async function call(resource,bytes=null,base='',auth=access){
+  const headers={'x-sync':auth}
+  if(base)headers['x-base']=base
+  const response=await fetch(origin+'/api/personal/'+resource,{
+   method:bytes?'POST':'GET',headers,body:bytes,cache:'no-store',credentials:'omit',
+   referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(bytes||resource!=='index'?90000:20000)
+  })
+  if(response.status===403)throw Error('同步身份未通过，请检查站点配置。')
+  if(response.status===413)throw Error('数据超过单次同步上限，请检查附件大小。')
+  if(response.status===409)throw Error('另一端刚有更新，正在重新核对。')
+  if(!response.ok&&response.status!==404)throw Error('暂时无法同步，本机记录已保留。')
+  return response
+ }
+ async function seal(bytes,name){
+  const iv=crypto.getRandomValues(new Uint8Array(12))
+  const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode(name)},key,bytes)
+  const result=new Uint8Array(12+cipher.byteLength)
+  result.set(iv);result.set(new Uint8Array(cipher),12)
+  return result
+ }
+ async function unseal(bytes,name){
+  return crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12),additionalData:enc.encode(name)},key,bytes.slice(12))
+ }
+ function summary(b){
+  const photos=b.meals.reduce((n,m)=>n+memoryOf(m).photos.length,0)
+  return b.meals.length+' 顿 · '+photos+' 张聚餐照 · '+(pics(b).length-photos)+' 张凭证'
+ }
+ async function done(tag){
+  waiting=false;pending=false;conflict=null
+  status('已同步 · '+summary(book))
+  await sharing.syncTeam?.(access,tag)
+  run.textContent='立即同步';run.className='ghost'
+ }
+ async function push(meta){
+  const snap=copy(book),refs={},names=pics(snap)
+  pending=true
+  for(const [i,k] of names.entries()){
+   if(meta.refs?.[k]){refs[k]=meta.refs[k];continue}
+   status('正在同步原图和凭证 '+(i+1)+' / '+names.length)
+   const file=await readPhoto(k)
+   const bytes=await seal(await file.arrayBuffer(),k)
+   const resource='img-'+await hash(bytes)
+   const res=await call(resource,bytes)
+   if(res.status!==204)throw Error('图片未传完，将自动重试。')
+   refs[k]={resource,type:file.type}
+  }
+  if(book.rev!==snap.rev){again=true;return}
+  const data=await seal(enc.encode(JSON.stringify({version:1,book:snap,refs})),'index')
+  const sent=await call('index',data,meta.etag||'new')
+  const tag=sent.headers.get('x-version')
+  if(!tag)throw Error('未收到云端版本确认。')
+  await put(db,stateKey,{etag:tag,rev:snap.rev,refs})
+  if(book.rev===snap.rev)await done(tag)
+  else again=true
+ }
+ async function remoteData(res){
+  const etag=res.headers.get('x-version')
+  const raw=await unseal(new Uint8Array(await res.arrayBuffer()),'index')
+  const data=JSON.parse(dec.decode(raw))
+  if(!etag||data.version!==1||!data.refs)throw Error('云端账本不完整，本机数据未变。')
+  return {book:check(data.book),etag,refs:data.refs}
+ }
+ // Preserve the original IDs on the desktop. Reassign IDs only for genuinely new web meals.
+ function addWebMeals(original,web){
+  const result=copy(original),known=new Set(pics(result))
+  const mapPerson=(id,space)=>{
+   if(!id)return 0
+   const name=web.people.find(p=>p.id===id).name
+   let person=result.people.find(p=>p.space===space&&p.name===name)
+   if(!person){person={id:nextId(result.people),space,name};result.people.push(person)}
+   return person.id
+  }
+  for(const row of web.meals){
+   const matches=result.meals.filter(m=>m.space===row.space&&m.date===row.date&&m.shop.trim()===row.shop.trim())
+   if(matches.length){
+    if(matches.length===1&&matches[0].total===row.total){
+     const target=matches[0]
+     target.memory??={text:'',photos:[]}
+     for(const [to,from] of [[target.pics,row.pics],[target.memory.photos,memoryOf(row).photos]]){
+      for(const k of from)if(!known.has(k)&&to.length<5){to.push(k);known.add(k)}
+     }
+     if(!target.memory.text)target.memory.text=memoryOf(row).text
+    }
+    continue
+   }
+   if(!result.journals.some(j=>j.key===row.space))continue
+   const m=copy(row)
+   m.id=nextId(result.meals)
+   m.ids=m.ids.map(id=>mapPerson(id,m.space))
+   for(const prop of ['fixed','paid'])m[prop]=Object.fromEntries(Object.entries(m[prop]).map(([id,v])=>[mapPerson(Number(id),m.space),v]))
+   result.meals.push(m)
+  }
+  result.meals.sort((a,b)=>b.date.localeCompare(a.date))
+  return check(result)
+ }
+ async function fromBrowser(){
+  if(desktop||book.rev||!home)return null
+  const readOld=(store,id)=>new Promise((ok,no)=>{
+   const req=home.transaction(store).objectStore(store).get(id)
+   req.onsuccess=()=>ok(req.result);req.onerror=()=>no(req.error)
+  })
+  const prev=await readOld('books','main')
+  if(!prev?.fromWorkShare||prev.rev<2)return null
+  const images=new Map()
+  for(const k of pics(check(prev))){
+   const file=await readOld('photos',k)
+   await validateImage(file);images.set(k,file)
+  }
+  return {book:prev,images}
+ }
+ async function pull(remote,meta,merge=false){
+  const before=book.rev,extra=new Map(),names=pics(remote.book)
+  for(const [i,k] of names.entries()){
+   const ref=remote.refs[k]
+   if(!ref||!/^img-[a-f0-9]{64}$/.test(ref.resource)||!mediaTypes.includes(ref.type))throw Error('原图信息不完整，本机账本未变。')
+   if(meta.refs?.[k]?.resource===ref.resource&&(await read('photos',k)) instanceof Blob)continue
+   status('正在读取原图和凭证 '+(i+1)+' / '+names.length)
+   const res=await call(ref.resource),encrypted=new Uint8Array(await res.arrayBuffer())
+   if(!res.ok||'img-'+await hash(encrypted)!==ref.resource)throw Error('图片校验失败，未替换本机账本。')
+   const blob=new Blob([await unseal(encrypted,k)],{type:ref.type})
+   await validateImage(blob)
+   extra.set(k,blob)
+  }
+  const previous=await fromBrowser()
+  if(merge)remote.book=addWebMeals(book,remote.book)
+  else if(previous){
+   remote.book=addWebMeals(remote.book,previous.book)
+   for(const [k,file] of previous.images)if(!extra.has(k))extra.set(k,file)
+   merge=true
+  }
+  if(before!==book.rev||unsaved()){status('云端有更新，完成当前编辑后再同步。');return}
+  const prior=scope
+  $('#main').inert=true
+  try{
+   await store(remote.book,extra,{etag:remote.etag,refs:remote.refs,needsPush:merge})
+   scope=prior==='all'||spaces[prior]?prior:'all'
+   if(!before){mode='all';offset=0}
+   selectedMeal=null;albumKey='';lastPage=''
+   resetForm(null,scope==='all'?firstJournal():scope);render()
+   $('header').inert=false
+   if(merge){pending=true;again=true}else await done(remote.etag)
+  }finally{$('#main').inert=false}
+ }
+ async function sync(){
+  if(!active)return
+  if(working){again=true;return}
+  working=true;run.disabled=true
+  try{
+   const meta=(await read('books',stateKey))||{rev:0,etag:'',refs:{}}
+   if(((await read('books','main'))?.rev||0)!==book.rev){
+    status('另一个标签页已更新，保存草稿后请刷新。',true);return
+   }
+   const res=await call('index',null,meta.etag)
+   if(res.status===404){
+    if(meta.etag)throw Error('暂时找不到已连接的云端账本，本机记录已保留。')
+    const previous=await fromBrowser()
+    if(previous&&!book.rev&&!unsaved()){
+     await store(previous.book,previous.images,{etag:'',refs:{},needsPush:true})
+     mode='all';offset=0;resetForm(null,firstJournal());render();$('#main').inert=false;$('header').inert=false
+    }
+    if((!desktop&&!book.fromWorkShare)||!book.meals.length){
+     waiting=true;status(desktop?'已连接 · 保存第一顿饭后自动同步':'已连接 · 等待原账本首次同步，完成后会自动显示')
+     return
+    }
+    return await push(meta)
+   }
+   if(res.status===204){
+    if(book.rev!==meta.rev||meta.needsPush)return await push(meta)
+    await done(meta.etag);return
+   }
+   const remote=await remoteData(res)
+   if(desktop&&!meta.etag&&book.meals.length&&remote.book.fromWorkShare){
+    if(unsaved()){status('完成当前编辑后将合并网页版新增记录。');return}
+    return await pull(remote,meta,true)
+   }
+   if(book.rev!==meta.rev||meta.needsPush){
+    // A lost response after a successful commit must not produce a false conflict.
+    if(JSON.stringify({...book,rev:0})===JSON.stringify({...remote.book,rev:0})){
+     await put(db,stateKey,{etag:remote.etag,rev:book.rev,refs:remote.refs});await done(remote.etag);return
+    }
+    conflict={remote,meta,rev:book.rev}
+    sharing.teamStatus?.('同事链接暂停更新 · 请先核对两个版本')
+    status('本机与云端都有修改，已暂停覆盖。',true)
+    run.textContent='核对版本';run.className='primary';return
+   }
+   if(unsaved()){status('云端有更新，完成当前编辑后再同步。');return}
+   await pull(remote,meta)
+  }catch(e){
+   status(e instanceof TypeError||e.name==='TimeoutError'?'网络未连通，本机已保留，稍后自动重试。':e.message,true)
+  }finally{
+   working=false;run.disabled=false
+   if(again){again=false;schedule()}
+  }
+ }
+ function schedule(){clearTimeout(timer);timer=setTimeout(sync,350)}
+ function changed(){
+  if(!active)return
+  pending=true;status('已存本机 · 正在同步…');schedule()
+ }
+ function compare(){
+  if(unsaved())return notify('请先完成当前编辑。')
+  const c=conflict
+  if(!c||c.rev!==book.rev)return sync()
+  dialog('两边都有修改',`<p>本机 · ${summary(book)}</p><p>云端 · ${summary(c.remote.book)}</p><p class="notice">选择要保留的整本记录。另一版会先下载为备份，未确认前不会覆盖。</p><div class="between"><button id="keepHere" class="ghost">保留本机版</button><button id="keepThere" class="primary">保留云端版</button></div>`)
+  for(const here of [true,false])$(here?'#keepHere':'#keepThere').onclick=async()=>{
+   if(working||book.rev!==c.rev)return
+   working=true
+   try{
+    if(here){
+     const images={}
+     for(const k of pics(c.remote.book)){
+      const ref=c.remote.refs[k],res=await call(ref.resource)
+      if(!res.ok)throw Error('无法备份云端图片，操作已取消。')
+      images[k]=await fileURL(new Blob([await unseal(new Uint8Array(await res.arrayBuffer()),k)],{type:ref.type}))
+     }
+     download(new Blob([JSON.stringify({type:'饭搭账本',book:c.remote.book,images})],{type:'application/json'}),'饭搭账本备份-云端-'+Date.now()+'.json')
+    }else await backup()
+    if(!confirm('确认已下载备份，并用'+(here?'本机':'云端')+'版本替换另一版？'))return
+    modal.close()
+    if(here)await push({...c.meta,etag:c.remote.etag})
+    else await pull(c.remote,c.meta)
+   }catch(e){status(e.message,true)}finally{working=false}
+  }
+ }
+ function startSync(){
+  status('正在核对云端账本…')
+  run.hidden=false;run.textContent='立即同步';run.className='ghost'
+  run.onclick=()=>conflict?compare():sync()
+  open.hidden=!desktop
+  $('#copyTeam').hidden=false
+  $('#copyTeam').onclick=async()=>{
+   try{await navigator.clipboard.writeText(origin+'/');notify('已复制同事网址，输入密码即可查看已发布的饭局。')}
+   catch{prompt('请复制同事网址',origin+'/')}
+  }
+  if(!desktop){
+   other.hidden=false;other.onclick=()=>location.assign('/edit?local=1')
+   if(!book.rev){
+    $('#main').inert=true
+    $('header').inert=true
+    setText('#headline','正在连接你的个人账本')
+    setText('#storyContent','在本地账本登录后，这里会自动显示照片和凭证。')
+   }
+  }
+  open.onclick=()=>{
+   child=window.open(origin+'/edit#connect','_blank')
+   if(!child)status('请允许打开新窗口，再点「打开网页版」。',true)
+  }
+  window.addEventListener('online',schedule)
+  window.addEventListener('focus',schedule)
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()})
+  setInterval(()=>{if(!document.hidden&&!working&&!conflict)sync()},15000)
+  sync()
+ }
+ async function start(){
+  if(desktop){
+   window.addEventListener('message',event=>{
+    if(child&&event.source===child&&event.origin===origin&&event.data==='fanda-device-ready'&&active){
+     child.postMessage({type:'fanda-connect-v1',auth:access,key,account:accountId()},origin);child=null
+    }
+   })
+  }
+  if(active){startSync();return}
+  if(localOnly){
+   status('本机副本 · 与个人云账本分开保留')
+   other.hidden=false;other.textContent='返回个人账本';other.onclick=()=>location.assign('/edit')
+   return
+  }
+  run.hidden=false
+  run.textContent='密码登录'
+  status('登录后自动同步账本，同事链接只展示聚餐照和分摊')
+  run.onclick=()=>askPassword()
+  if(desktop&&accountId())askPassword()
+  if(!desktop&&location.hash==='#connect'&&window.opener){
+   const parent=window.opener
+   window.addEventListener('message',event=>{
+    if(event.source!==parent||event.origin!=='null'||event.data?.type!=='fanda-connect-v1')return
+    window.opener=null
+    connect(event.data).catch(e=>status(e.message,true))
+   })
+   parent.postMessage('fanda-device-ready','*')
+  }
+ }
+ return {start,prepare,changed,paired:()=>active,sending:()=>working&&pending||!!sharing.uploading?.(),askPassword,retryTeam}
+})()
+// This entry only seeds an empty browser from the owner's existing published board.
+// The access link itself is supplied by the owner, never bundled with the site.
+async function openWebBook(){
+ const match=/^#([a-f0-9]{32})-([A-Z2-9]{20})$/.exec(location.hash)
+ if(!match)return
+ mode='all'
+ if(book.rev||book.meals.length)return
+ const [,id,code]=match, secret=id+'.'+code
+ const digest=s=>crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))
+ const hex=b=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,'0')).join('')
+ if(hex(await digest('verify.'+secret))!=="96d40755672e0ed20ce5582719e9fc33fcba571735c6ed81a0ff01350557a2ac")return
+ setText('#webState','正在载入已分享的同事聚餐…')
+ const proof=hex(await digest('access.'+secret))
+ async function fetchBoard(part){
+  const headers={'x-proof':proof}
+  if(part)headers['x-photo']=part
+  const res=await fetch('/api/open/'+id,{method:'POST',headers,credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(part?60000:12000)})
+  if(!res.ok)throw Error('无法读取分享')
+  return new Uint8Array(await res.arrayBuffer())
+ }
+ const key=await crypto.subtle.importKey('raw',await digest('data.'+secret),'AES-GCM',false,['decrypt'])
+ const unseal=bytes=>crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},key,bytes.subarray(12))
+ const bytes=await fetchBoard()
+ const source=JSON.parse(new TextDecoder().decode(await unseal(bytes)))
+ if(!Array.isArray(source.meals)||!source.meals.length||!source.title.includes('同事'))throw Error('未找到同事记录')
+ const b=fresh(), images=new Map(), people=new Map([[OWNER,0]])
+ function identify(name){
+  if(!people.has(name)){
+   const id=b.people.length
+   people.set(name,id)
+   b.people.push({id,name,space:'work'})
+  }
+  return people.get(name)
+ }
+ for(const name of source.order||[])identify(name)
+ for(const m of source.meals){
+  if(!Array.isArray(m.shares)||m.shares.length!==m.count)throw Error('缺少分摊明细')
+  const ids=m.shares.map(([name])=>identify(name))
+  const split=allocate(m.total,ids)
+  if(split.error)throw Error(split.error)
+  const fixed=split.shares.every((s,i)=>s.fee===m.shares[i][1])?{}:Object.fromEntries(m.shares.map(([,fee],i)=>[ids[i],fee]))
+  const memory={text:m.story||'',photos:[]}
+  for(const ref of m.originals||[]){
+   const sealed=await fetchBoard((bytes.length+ref.offset)+':'+ref.length)
+   const raw=await unseal(sealed)
+   if(sealed.length!==ref.length||hex(await crypto.subtle.digest('SHA-256',raw))!==ref.sha)throw Error('照片校验失败')
+   const blob=new Blob([raw],{type:ref.type})
+   await validateImage(blob)
+   const photo='p-'+crypto.randomUUID()
+   images.set(photo,blob)
+   memory.photos.push(photo)
+  }
+  if(memory.photos[m.cover])memory.cover=memory.photos[m.cover]
+  b.meals.push({id:b.meals.length+1,space:'work',date:m.date,shop:m.shop,total:m.total,ids,fixed,paid:{},note:'',pics:[],memory})
+ }
+ b.meals.sort((a,b)=>b.date.localeCompare(a.date))
+ b.fromWorkShare=true
+ await store(check(b),images)
+ scope='work'
+}
+
+async function start(){
+ db=await openDB()
+ await personal.prepare()
+ if(!personal.paired()){
+  const linking=location.hash==='#connect'&&window.opener
+  const localCopy=new URLSearchParams(location.search).has('local')&&!!(await read('books','personal-device-v1'))
+  if(!linking&&!localCopy){
+   location.replace('/?view=team'+(location.hash==='#connect'?'':location.hash))
+   return
+  }
+ }
+ book=check((await read('books','main'))??fresh())
+ if(!personal.paired()&&location.hash!=='#connect')try{await openWebBook()}catch(e){banner('未能载入分享副本，请刷新重试。')}
+ mountJournals();resetForm();render()
+ setText('#status',book.rev?'已保存到本机':'本机账本')
+ $('#main').inert=false
+ personal.start().catch(fail)
+ try{twist=drawEmblem();twist()}catch(e){console.warn('当前浏览器未启用动效。',e)}
+}
+start().catch(e=>{
+ console.error(e);setText('#status','无法读取')
+ banner('未能打开本机账本。请用普通窗口的 Chrome 或 Edge 打开，并允许本地存储。请勿清除已有浏览器数据。')
+})

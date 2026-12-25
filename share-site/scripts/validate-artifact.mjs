@@ -23,4 +23,3 @@ assert.equal(
 );
 
 console.log("Artifact is valid ESM and exports default.fetch");
-

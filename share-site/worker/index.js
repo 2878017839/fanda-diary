@@ -10,6 +10,60 @@ const security = {
   'Content-Security-Policy':"default-src 'none'; img-src data: blob:; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 }
 const maxBytes=88*1024*1024
+// Only the encrypted device package is returned. The passphrase and publisher key
+// are never part of the site bundle or the login request.
+async function ownerLogin(req,env,send){
+ if(req.method!=='POST')return send(405)
+ if(!env.OWNER_LOGIN)return send(503)
+ const size=Number(req.headers.get('Content-Length'))
+ if(!size||size>512)return send(400)
+ let data
+ try{data=await req.json()}catch{return send(400)}
+ if(!/^[0-9a-f]{32}$/.test(data?.account)||!/^[0-9a-f]{64}$/.test(data?.proof))return send(403)
+ const cfg=JSON.parse(env.OWNER_LOGIN)
+ if(await digest(data.account)!==cfg.account)return send(403)
+ return checkLogin(env,send,'personal/login-v1/'+cfg.account,cfg,data.proof)
+}
+async function checkLogin(env,send,path,cfg,proof){
+ const prev=await env.BUCKET.get(path)
+ const now=Date.now()
+ let attempts=prev?JSON.parse(await new Response(prev.body).text()):null
+ if(!attempts||now>=attempts.until)attempts={failed:0,until:now+600000}
+ if(attempts.failed>=5)return send(429)
+ const valid=await digest(proof)===cfg.proof
+ if(!valid||attempts.failed){
+  const state=valid?{failed:0,until:0}:{failed:attempts.failed+1,until:attempts.until}
+  const onlyIf=prev?{etagMatches:prev.etag}:{etagDoesNotMatch:'*'}
+  const saved=await env.BUCKET.put(path,encoder.encode(JSON.stringify(state)),{onlyIf})
+  if(!saved||state.failed>=5)return send(429)
+ }
+ if(!valid)return send(403)
+ return send(200,cfg.box)
+}
+// The owner may only refresh the existing team board. Never create a stopped link.
+async function teamSync(req,env,send){
+ if(!env.TEAM_LOGIN)return send(404)
+ const {work,code}=JSON.parse(JSON.parse(env.TEAM_LOGIN).box)
+ if(!/^[a-f0-9]{32}$/.test(work)||!/^([A-Z2-9]){20}$/.test(code))return send(503)
+ const name='diary/'+work
+ const check=await digest(await digest('access.'+work+'.'+code))
+ const info=async path=>{
+  const obj=await env.BUCKET.get(path,{range:{offset:0,length:1}})
+  if(obj?.body)await obj.body.cancel()
+  return obj
+ }
+ const team=await info(name)
+ if(!team||team.customMetadata?.check!==check)return send(404)
+ if(req.method==='GET')return send(200,JSON.stringify({work,code,version:team.etag}),'application/json')
+ if(req.method!=='POST')return send(405)
+ if(!team.etag||req.headers.get('x-team-base')!==team.etag)return send(409)
+ const n=Number(req.headers.get('content-length')),size=Number(req.headers.get('x-index-size'))
+ if(!Number.isSafeInteger(n)||n>maxBytes||!Number.isSafeInteger(size)||size<29||size>8388608||size>n)return send(413)
+ const latest=await info('personal/v1/index')
+ if(!latest?.etag||latest.etag!==req.headers.get('x-base'))return send(409)
+ const result=await env.BUCKET.put(name,req.body,{onlyIf:{etagMatches:team.etag},customMetadata:{check,indexSize:String(size)}})
+ return send(result?204:409)
+}
 export default {
   async fetch(req,env) {
     const path = new URL(req.url).pathname
@@ -18,7 +72,70 @@ export default {
       headers.set('Content-Type',type)
       return new Response(body,{status,headers})
     }
+    const teamPass=hour=>digest('team-session-v1:'+hour+':'+env.TEAM_LOGIN)
+    const hour=Math.floor(Date.now()/3600000)
+    if(path==='/api/team'){
+      if(req.method!=='POST')return send(405)
+      if(!env.TEAM_LOGIN)return send(503)
+      const proof=req.headers.get('x-proof')||''
+      if(!/^[a-f0-9]{64}$/.test(proof))return send(403)
+      try{
+        const cfg=JSON.parse(env.TEAM_LOGIN)
+        cfg.box=JSON.stringify({...JSON.parse(cfg.box),pass:await teamPass(hour)})
+        const ip=req.headers.get('cf-connecting-ip')||'shared'
+        return await checkLogin(env,send,'team/login/'+await digest(ip),cfg,proof)
+      }catch{return send(503)}
+    }
+    // A sealed personal ledger is separate from guest snapshots. Write the index last.
+    if(path.startsWith('/api/personal/')){
+      if(req.headers.get('Origin')==='null'){
+        headers.set('Access-Control-Allow-Origin','null')
+        headers.set('Access-Control-Allow-Methods','GET, POST, OPTIONS')
+        headers.set('Access-Control-Allow-Headers','content-type, x-sync, x-base, x-team-base, x-index-size')
+        headers.set('Access-Control-Expose-Headers','x-version')
+        headers.set('Access-Control-Max-Age','600')
+        headers.set('Vary','Origin')
+      }
+      if(req.method==='OPTIONS')return send(204)
+      if(path==='/api/personal/login'){
+        try{return await ownerLogin(req,env,send)}catch{return send(503)}
+      }
+      const auth=req.headers.get('x-sync')||''
+      if(!env.SYNC_HASH||!/^[a-f0-9]{64}$/.test(auth)||await digest(auth)!==env.SYNC_HASH)return send(403)
+      const name=path.slice('/api/personal/'.length),index=name==='index'
+      if(name==='team'){
+        try{return await teamSync(req,env,send)}catch{return send(503)}
+      }
+      if(name==='identity'&&req.method==='GET'&&env.OWNER_LOGIN){
+        const cfg=JSON.parse(env.OWNER_LOGIN)
+        if(cfg.deviceAccount&&await digest(cfg.deviceAccount)===cfg.account)return send(200,cfg.deviceAccount)
+        return send(404)
+      }
+      if(!index&&!/^img-[a-f0-9]{64}$/.test(name))return send(404)
+      const object='personal/v1/'+name
+      const base=req.headers.get('x-base')||''
+      try{
+        if(req.method==='GET'){
+          const found=await env.BUCKET.get(object)
+          if(!found)return send(404)
+          headers.set('x-version',found.etag)
+          if(index&&base===found.etag){await found.body.cancel();return send(204)}
+          return send(200,found.body,'application/octet-stream')
+        }
+        if(req.method!=='POST')return send(405)
+        const n=Number(req.headers.get('Content-Length'))
+        if(!Number.isSafeInteger(n)||n<29||n>(index?8388608:16777244))return send(413)
+        if(index&&!/^(new|[a-zA-Z0-9_-]{1,100})$/.test(base))return send(400)
+        const onlyIf=index&&base!=='new'?{etagMatches:base}:{etagDoesNotMatch:'*'}
+        const result=await env.BUCKET.put(object,await req.arrayBuffer(),{onlyIf})
+        if(!result)return send(index?409:204)
+        headers.set('x-version',result.etag)
+        return send(204)
+      }catch{return send(503)}
+    }
     if(req.method==='GET'){
+      if(path==='/edit'||path==='/edit/')return send(200,editorHTML,'text/html;charset=utf-8')
+      if(path==='/editor.js')return send(200,editorJS,'text/javascript;charset=utf-8')
       if(path==='/')return send(200,html,'text/html;charset=utf-8')
       if(path==='/guest.js')return send(200,guestJS,'text/javascript;charset=utf-8')
       if(path==='/favicon.ico')return send(204)
@@ -38,16 +155,23 @@ export default {
     const proof=req.headers.get('x-proof')||''
     try{
       if(action==='open'){
+        if(env.TEAM_LOGIN&&id===JSON.parse(JSON.parse(env.TEAM_LOGIN).box).work){
+          const pass=req.headers.get('x-team')
+          if(!pass||pass!==await teamPass(hour)&&pass!==await teamPass(hour-1))return send(401)
+        }
         if(!/^[0-9a-f]{64}$/.test(proof))return send(403)
         const part=req.headers.get('x-photo')
         if(part&&!/^\d{1,9}:\d{1,9}$/.test(part))return send(400)
         const [offset,length]=(part||'0:0').split(':').map(Number)
         if(part&&(length<29||length>16777244||offset+length>maxBytes))return send(400)
-        const obj=await env.BUCKET.get(key,part?{range:{offset,length}}:undefined)
+        const poll=!part&&req.headers.get('x-team-version')
+        const obj=await env.BUCKET.get(key,part?{range:{offset,length}}:poll?{range:{offset:0,length:1}}:undefined)
         if(!obj || obj.customMetadata?.check!==await digest(proof)){
           if(obj)await obj.body.cancel()
           return send(403)
         }
+        headers.set('x-team-version',obj.etag)
+        if(poll){await obj.body.cancel();return send(poll===obj.etag?204:205)}
         const size=Number(obj.customMetadata.indexSize)
         if(size&&!part){
           await obj.body.cancel()
@@ -58,7 +182,9 @@ export default {
         return send(200,obj.body,'application/octet-stream')
       }
       const token=req.headers.get('x-publish')||''
-      if(!/^[0-9a-f]{64}$/.test(token)||await digest(token)!==env.PUBLISH_HASH)return send(403)
+      if(!/^[0-9a-f]{64}$/.test(token))return send(403)
+      const check=await digest(token)
+      if(check!==env.PUBLISH_HASH&&(!env.OWNER_LOGIN||check!==JSON.parse(env.OWNER_LOGIN).grant))return send(403)
       if(action==='stop'){
         await env.BUCKET.delete(key)
         return send(204)
@@ -851,12 +977,13 @@ header:has(#journalTabs button:nth-child(6)) .tools .status{display:none}
 </style></head>
 <body data-tone="work"><div class="page">
 <header class="between"><div class="brand"><span class="logo" data-icon="bowl"></span><h1>饭搭日记</h1></div>
+<a id="ownerEntry" href="/edit" class="ghost" style="text-decoration:none" hidden>去记账</a>
 <span id="bookBadge" hidden></span><div class="flex top-actions" id="guestActions" hidden>
 <button id="lock" class="tiny">锁定日记</button><button id="sharePage" class="ghost" data-icon="copy">复制链接</button>
 <button id="showShares" class="ghost" aria-expanded="false" hidden>显示分摊</button><button id="viewMode" class="primary" data-icon="play">一起看</button></div></header>
 <section id="ticket" hidden><div class="banner"><small>饭搭邀请函</small><h1>那些一起吃过的饭</h1></div>
-<div id="login"><form hidden autocomplete="off"><label>查看口令<input id="code" type="password" placeholder="输入朋友发来的口令" maxlength="48" required></label><button>打开日记</button></form>
-<div id="hint" hidden><label>收到分享链接了吗？<input id="invite" type="text" autocomplete="off" spellcheck="false" placeholder="粘贴完整链接" maxlength="512"></label><button id="visit">打开日记</button></div>
+<div id="login"><form hidden autocomplete="off"><label><span id="prompt">查看口令</span><input id="code" type="password" placeholder="输入朋友发来的口令" maxlength="48" required></label><button>打开日记</button></form>
+<div id="hint" hidden><label>收到分享链接了吗？<input id="invite" type="text" autocomplete="off" spellcheck="false" placeholder="粘贴完整链接" maxlength="512"></label><button id="visit">打开日记</button><a href="/edit" style="display:block;color:#11634f;margin-top:16px;text-align:center">进入我的记账页</a></div>
 <p id="loading" role="status" hidden>正在打开日记…</p><p id="msg" role="alert"></p></div></section>
 
 <section id="stream" hidden><main id="main" class="layout">
@@ -909,7 +1036,40 @@ header:has(#journalTabs button:nth-child(6)) .tools .status{display:none}
 <dialog class="photo" id="photoViewer" aria-labelledby="dialogTitle"><div class="between title"><h2 id="dialogTitle"></h2><span id="photoNo"></span><button class="x" aria-label="关闭照片" id="closePhoto">×</button></div><div id="largePhoto"></div><div class="between bottom"><button id="before">上一张</button><a id="saveImage" download>保存图片</a><button id="after">下一张</button></div></dialog>
 <div id="toast" role="status" hidden></div><script src="/guest.js"></script></body></html>`
 
-function guestRuntime(){
+// Read only the device record already created by the editor. The team PIN and
+// localStorage hints never grant access to personal records.
+async function pairedBrowser(){
+ const name='fanda-desktop-202612-v1'
+ try{
+  if(indexedDB.databases&&!(await indexedDB.databases()).some(d=>d.name===name))return false
+  return await new Promise(resolve=>{
+   const req=indexedDB.open(name)
+   req.onupgradeneeded=()=>req.transaction.abort()
+   req.onerror=req.onblocked=()=>resolve(false)
+   req.onsuccess=()=>{
+    const db=req.result
+    try{
+     const read=db.transaction('books','readonly').objectStore('books').get('personal-device-v1')
+     read.onsuccess=()=>{
+      const device=read.result
+      resolve(/^[a-f0-9]{64}$/.test(device?.auth)&&device?.key instanceof CryptoKey&&device.key.algorithm.name==='AES-GCM')
+     }
+     read.onerror=()=>resolve(false)
+    }catch{resolve(false)}finally{db.close()}
+   }
+  })
+ }catch{return false}
+}
+async function openHome(pairedBrowser,route){
+ if(location.hash)return route(false)
+ const paired=await pairedBrowser()
+ if(paired&&!location.hash&&new URLSearchParams(location.search).get('view')!=='team'){
+  location.replace('/edit')
+  return
+ }
+ route(paired)
+}
+function guestRuntime(pairedBrowser,openHome){
 'use strict'
 const $=id=>document.querySelector(id),stream=$('#stream'),form=$('form')
 const utf=new TextEncoder(), money=n=>'¥'+(n/100).toFixed(2)
@@ -918,7 +1078,23 @@ const hex=ab=>Array.from(new Uint8Array(ab),v=>v.toString(16).padStart(2,'0')).j
 let epoch=0,loadOriginal=null,viewerEpoch=0
 const originals=new Map()
 const parse=hash=>/^#([a-f0-9]{32})(?:-([A-HJ-NP-Z2-9]{20}))?$/.exec(hash)
+let teamSession=null,checking=false
+async function refreshTeam(){
+ const s=teamSession
+ if(!s||checking||document.hidden||$('#photoViewer').open||s.epoch!==epoch)return
+ checking=true
+ try{
+  const r=await fetch('/api/open/'+s.id,{method:'POST',headers:{...s.auth,'x-team-version':s.version},credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(15000)})
+  if(teamSession!==s||epoch!==s.epoch||$('#photoViewer').open)return
+  if(r.status===403||r.status===401){route();$('#msg').textContent=r.status===401?'请重新输入同事密码。':'同事分享已停止。';return}
+  if(r.status===205)await unlock(s.id,s.code,false,s.auth['x-team'],true)
+ }catch{}finally{checking=false}
+}
+setInterval(refreshTeam,45000)
+window.addEventListener('online',refreshTeam)
+document.addEventListener('visibilitychange',refreshTeam)
 function reset(){
+ teamSession=null
  epoch++
  loadOriginal=null;viewerEpoch++
  for(const u of originals.values())URL.revokeObjectURL(u)
@@ -938,6 +1114,17 @@ function reset(){
 function route(){
  reset()
  const parts=parse(location.hash)
+ const team=!location.hash
+ $('#ownerEntry').hidden=!team||!ownerPreview
+ $('#prompt').textContent=team?'同事日记密码':'查看口令'
+ $('#code').placeholder=team?'输入密码':'输入朋友发来的口令'
+ $('#code').inputMode=team?'numeric':'text'
+ $('#ticket small').textContent=team?'饭搭日记 · 同事':'饭搭邀请函'
+ if(team){
+  form.hidden=false
+  $('#code').focus()
+  return
+ }
  if(!parts){$('#hint').hidden=false;return}
  if(!parts[2]){form.hidden=false;return}
  unlock(parts[1],parts[2],true)
@@ -1238,7 +1425,11 @@ async function copy(t){
  catch{prompt('选中后复制',t)}
 }
 function show(payload){
- if(!Array.isArray(payload.meals)||!payload.meals.length)throw Error()
+ if(!Array.isArray(payload.meals))throw Error()
+ if(!payload.meals.length){
+  $('#msg').textContent='还没有可查看的同事聚餐，记下新的一顿后会自动出现。'
+  return
+ }
  data=payload
  data.meals.sort((a,b)=>b.date.localeCompare(a.date))
  data.meals.forEach((m,i)=>{m.id=i;m.images=pictures(m)})
@@ -1248,7 +1439,8 @@ function show(payload){
  $('#entryMark').innerHTML=badge
  $('#bookBadge').innerHTML=badge+' <span>'+data.meals.length+'</span>'
  $('#bookBadge').hidden=false;$('#ticket').hidden=true;stream.hidden=false;$('#lock').hidden=false;$('#guestActions').hidden=false
- $('#sharePage').hidden=!parse(location.hash)?.[2]
+ $('#sharePage').hidden=!!location.hash&&!parse(location.hash)?.[2]
+ if(!location.hash)$('#sharePage').textContent='复制网址'
  mode=data.meals[0].date.slice(0,7)===data.meals.at(-1).date.slice(0,7)?'month':'all'
  offset=0
  if(!twist)twist=drawEmblem()
@@ -1416,7 +1608,7 @@ $('#showShares').onclick=()=>{
  twist(show?1:-1)
 }
 $('#ribbon').onclick=()=>twist()
-$('#sharePage').onclick=()=>copy(location.href)
+$('#sharePage').onclick=()=>copy(location.hash?location.href:location.origin+'/')
 $('#ledgerButton').onclick=()=>{
  const m=rows[focus]
  copy(m.date+' · '+m.shop+'\n'+m.shares.map(([n,v])=>n+' '+money(v)).join('\n'))
@@ -1442,26 +1634,36 @@ stream.onclick=e=>{
   case 'openSnap':case 'gallery':openPhoto(Math.max(0,albums.findIndex(a=>a.m===rows[focus]&&a.i===pic)));break
  }
 }
-async function unlock(id,code,direct){
- const attempt=++epoch
+async function unlock(id,code,direct,pass,refresh=false){
+ let attempt=refresh?epoch:++epoch
+ if(!refresh)teamSession=null
  const secret=id+'.'+code
  const msg=$('#msg'),button=$('#login form button')
  $('#loading').hidden=!direct
  button.disabled=true;button.textContent='正在打开…';msg.textContent=''
  try{
   const proof=hex(await digest('access.'+secret))
-  const res=await fetch('/api/open/'+id,{method:'POST',headers:{'x-proof':proof},cache:'no-store',credentials:'omit'})
+  const auth={'x-proof':proof}
+  if(pass)auth['x-team']=pass
+  const res=await fetch('/api/open/'+id,{method:'POST',headers:auth,cache:'no-store',credentials:'omit'})
+  if(res.status===401){location.replace('/');return}
   if(res.status===403){if(attempt===epoch)msg.textContent=direct?'分享已停止或链接已失效，请向朋友索取新链接。':'口令不正确或分享已停止。';return}
   if(!res.ok)throw Error()
   const bytes=new Uint8Array(await res.arrayBuffer())
   const key=await crypto.subtle.importKey('raw',await digest('data.'+secret),'AES-GCM',false,['decrypt'])
   const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},key,bytes.subarray(12))
   if(attempt!==epoch)return
+  const content=JSON.parse(new TextDecoder().decode(clear))
+  if(refresh){
+   if($('#photoViewer').open)return
+   reset();attempt=epoch
+   form.hidden=false
+  }
   const base=bytes.byteLength
   loadOriginal=async ref=>{
    if(originals.has(ref.sha))return originals.get(ref.sha)
    if(!['image/jpeg','image/png','image/webp'].includes(ref.type))throw Error()
-   const result=await fetch('/api/open/'+id,{method:'POST',headers:{'x-proof':proof,'x-photo':(base+ref.offset)+':'+ref.length},cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(90000)})
+   const result=await fetch('/api/open/'+id,{method:'POST',headers:{...auth,'x-photo':(base+ref.offset)+':'+ref.length},cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(90000)})
    if(!result.ok)throw Error()
    const sealed=new Uint8Array(await result.arrayBuffer())
    if(sealed.length!==ref.length)throw Error()
@@ -1470,7 +1672,9 @@ async function unlock(id,code,direct){
    if(!originals.has(ref.sha))originals.set(ref.sha,URL.createObjectURL(new Blob([raw],{type:ref.type})))
    return originals.get(ref.sha)
   }
-  form.reset();show(JSON.parse(new TextDecoder().decode(clear)))
+  form.reset();show(content)
+  const version=res.headers.get('x-team-version')
+  if(pass&&version)teamSession={id,code,version,auth,epoch:attempt}
  }catch{if(attempt===epoch)msg.textContent='日记暂时打不开，请检查网络并刷新重试。'}
  finally{
   if(attempt===epoch){
@@ -1479,9 +1683,28 @@ async function unlock(id,code,direct){
   }
  }
 }
+async function enterTeam(pin){
+ const attempt=++epoch,button=$('#login form button')
+ const msg=$('#msg')
+ button.disabled=true;button.textContent='正在打开…';msg.textContent=''
+ try{
+  const proof=hex(await digest('fanda-team-v1:'+pin.trim()))
+  const response=await fetch('/api/team',{method:'POST',headers:{'x-proof':proof},cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000)})
+  if(attempt!==epoch)return
+  if(response.status===429){msg.textContent='尝试次数过多，请在 10 分钟后重试。';return}
+  if(response.status===403){msg.textContent='密码不正确，请重试。';$('#code').select();return}
+  if(!response.ok)throw Error()
+  const {work,code,pass}=await response.json()
+  if(attempt!==epoch)return
+  if(!/^[a-f0-9]{32}$/.test(work)||!/^([A-Z2-9]){20}$/.test(code))throw Error()
+  await unlock(work,code,false,pass)
+ }catch{if(attempt===epoch)msg.textContent='暂时无法打开，请稍后重试。'}
+ finally{if(attempt===epoch){button.disabled=false;button.textContent='打开日记'}}
+}
 form.onsubmit=e=>{
  e.preventDefault()
  const parts=parse(location.hash)
+ if(!location.hash)return enterTeam($('#code').value)
  if(parts)unlock(parts[1],$('#code').value.toUpperCase().replace(/[\s-]/g,''),false)
 }
 $('#visit').onclick=visit
@@ -1491,10 +1714,11 @@ $('#lock').onclick=()=>{
  history.replaceState(null,'',parts?'#'+parts[1]:'/')
  route()
 }
-window.addEventListener('hashchange',route)
+let ownerPreview=false
+const startHome=()=>openHome(pairedBrowser,paired=>{ownerPreview=paired;route()})
+window.addEventListener('hashchange',startHome)
 window.addEventListener('pagehide',reset)
-window.addEventListener('pageshow',e=>{if(e.persisted)route()})
-route()
+window.addEventListener('pageshow',e=>{if(e.persisted)startHome()})
+startHome()
 }
-const guestJS='('+guestRuntime.toString()+')()'
-
+const guestJS='('+guestRuntime.toString()+')('+pairedBrowser.toString()+','+openHome.toString()+')'
