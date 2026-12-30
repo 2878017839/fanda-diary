@@ -10,7 +10,6 @@ function orbitGraph({meals,scope,visit}){
  const ui=root.attachShadow({mode:'open'})
  const paths={
   graph:'M6 16 11 7m3 0 4 9M8 18h8 M15 5a3 3 0 1 1-6 0a3 3 0 0 1 6 0 M8 18a3 3 0 1 1-6 0a3 3 0 0 1 6 0M22 18a3 3 0 1 1-6 0a3 3 0 0 1 6 0',
-  shop:'M4 12v9h16v-9M4 3h16l2 6a3.3 3.3 0 0 1-6.6 0 3.4 3.4 0 0 1-6.8 0A3.3 3.3 0 0 1 2 9ZM9 21v-6h6v6',
   meal:'M2 11h20a10 9 0 0 1-20 0ZM8 21h8M7 8Q5 6 7 4m5 4q-2-2 0-4m4 5 5-6',
   person:'M16 7a4 4 0 1 1-8 0a4 4 0 0 1 8 0M4 21a8 7 0 0 1 16 0',
   back:'M20 12H4m6-6-6 6 6 6', close:'m6 6 12 12M6 18 18 6',
@@ -19,22 +18,25 @@ function orbitGraph({meals,scope,visit}){
  }
  const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[k]+'"/></svg>'
  const el=s=>ui.querySelector(s)
- const types={person:'饭搭子',meal:'聚餐',shop:'饭店'}
- const colors={person:'#61ffe0',meal:'#ffcb77',shop:'#b2a2ff'}
+ const types={person:'饭搭子',meal:'聚餐'}
+ const colors={person:'#61ffe0',meal:'#ffcb77'}
  function model(records){
   const all=new Map(),links=[]
   function make(key,type,label){
    if(!all.has(key))all.set(key,{key,type,label,title:label,color:colors[type],rows:[],symbol:type==='person'?null:new Path2D(paths[type])})
    return all.get(key)
   }
-  const days=new Map()
+  const duplicates=new Map()
+  const showYear=new Set(records.map(m=>m.date.slice(0,4))).size>1
   for(const m of records){
-   const date=m.date.slice(5).replace('-','.')
-   days.set(date,(days.get(date)||0)+1)
-   const dinner=make('meal:'+m.id,'meal',date+(days.get(date)>1?' · '+days.get(date):''))
-   dinner.title=m.date+' · '+m.shop;dinner.rows.push(m);m.node=dinner
-   const shop=make('shop:'+m.shop,'shop',m.shop)
-   m.place=shop;shop.rows.push(m);links.push([dinner,shop])
+   const date=m.date.slice(showYear?0:5).replaceAll('-','.')
+   const label=date+'：'+m.shop
+   const occurrence=(duplicates.get(label)||0)+1
+   duplicates.set(label,occurrence)
+   const suffix=occurrence===1?'':' · '+occurrence
+   const dinner=make('meal:'+m.id,'meal',label+suffix)
+   dinner.title=m.date+'：'+m.shop+suffix
+   dinner.rows.push(m);m.node=dinner
    m.people=m.members.map(({id,name})=>{
     const p=make('person:'+id,'person',name)
     p.rows.push(m);links.push([p,dinner]);return p
@@ -70,11 +72,7 @@ function orbitGraph({meals,scope,visit}){
    return {path:[],options}
   }
  }
- function relation(a,b){
-  if(a.type==='person')return '参加'
-  if(a.type==='shop')return '接待'
-  return b.type==='shop'?'用餐于':'参与者'
- }
+ function relation(a){return a.type==='person'?'参加':'参与者'}
  const {all,links}=model(meals),list=Array.from(all.values()),connect=relationships(links)
  const home=list.filter(n=>n.type==='person').sort((a,b)=>b.rows.length-a.rows.length)[0]||meals[0].node
 
@@ -101,7 +99,7 @@ function arrange(nodes, links, focus, route=[]) {
  if(preferred.length){
   close.sort((a,b)=>rank(a)-rank(b));far.sort((a,b)=>rank(a)-rank(b))
  }
- ring(close,far.length?.57:.82,preferred.length?Math.PI+.22:-Math.PI/2+.18)
+ ring(close,far.length?(focus.type==='person'&&far.length<=5?.68:.57):.82,preferred.length?Math.PI+.22:-Math.PI/2+.18)
  ring(far,1,preferred.length>1?Math.PI-.14:-Math.PI/2-.2)
  return places
 }
@@ -132,9 +130,10 @@ function spaceScene(canvas,nodes,links,onPick){
  }
  const observer=new ResizeObserver(resize)
  observer.observe(canvas);resize()
- let route=[],lit=new Set(),pulse=0
+ let route=[],lit=new Set(),diners=new Set(),pulse=0
  function focus(node,group,edges,path){
   route=path;lit=new Set(path);pulse=elapsed
+  diners=new Set(node.type==='meal'?node.rows[0].people:[])
   nodes=group;links=edges
   from=new Map(nodes.map(n=>[n,n.world?rotate(n.world,yaw,pitch):[0,0,0]]))
   selected=node;targets=arrange(nodes,links,node,path);transition=performance.now()
@@ -184,7 +183,8 @@ function spaceScene(canvas,nodes,links,onPick){
   const g=ctx.createLinearGradient(a.x,a.y,b.x,b.y)
   g.addColorStop(0,a.color);g.addColorStop(1,b.color)
   ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.quadraticCurveTo(x,y,b.x,b.y)
-  ctx.strokeStyle=g;ctx.globalAlpha=hot?.99:route.length>1?(direct?.28:.12):direct?.72:hover?.09:.26;ctx.lineWidth=hot?2:direct?1.35:.86;ctx.stroke()
+  const atTable=direct&&selected.type==='meal'
+  ctx.strokeStyle=g;ctx.globalAlpha=hot?.99:atTable?.8:route.length>1?(direct?.28:.12):direct?.72:hover?.09:.26;ctx.lineWidth=hot?2:atTable?1.9:direct?1.35:.86;ctx.stroke()
   if((direct&&route.length<2||hot)&&!reduced.matches){
    const t=(elapsed*.00023+i*.382)%1,u=1-t
    const px=a.x*u*u+2*x*t*u+b.x*t*t,py=a.y*u*u+2*y*t*u+b.y*t*t
@@ -269,7 +269,7 @@ function spaceScene(canvas,nodes,links,onPick){
    thread(a,b,i)
   }
   for(const n of order)if(n!==selected&&!lit.has(n)){
-   ctx.globalAlpha=tracing&&n!==hover?.58:1;bead(n);ctx.globalAlpha=1
+   ctx.globalAlpha=tracing&&n!==hover&&!diners.has(n)?.56:1;bead(n);ctx.globalAlpha=1
   }
   for(let i=1;i<route.length;i++)trace(route[i-1],route[i],i-1)
   for(const n of route)if(n!==selected){
@@ -279,23 +279,38 @@ function spaceScene(canvas,nodes,links,onPick){
   bead(selected)
   const boxes=[]
   ctx.textAlign='center';ctx.textBaseline='middle'
-  const sequence=[...new Set([selected,hover,...route,...order.reverse()].filter(Boolean))]
+  const sequence=[...new Set([selected,hover,...route,...diners,...order.reverse()].filter(Boolean))]
   for(const n of sequence){
    n.box=null
    const active=n===selected,hot=n===hover,size=active?16:hot?14:width<500?12:14
    ctx.font=(active||hot?'bold ':'500 ')+size+'px "Microsoft YaHei",sans-serif'
-   const label=n.label.length>10?n.label.slice(0,9)+'…':n.label
+   const limit=active||hot?width-24:Math.min(width*.38,205)
+   let label=n.label
+   if(ctx.measureText(label).width>limit){
+    const letters=Array.from(label)
+    while(letters.length>1&&ctx.measureText(letters.join('')+'…').width>limit)letters.pop()
+    label=letters.join('')+'…'
+   }
    const half=ctx.measureText(label).width/2+5,h=size/2+3
-   const x=clamp(n.x,half+3,width-half-3)
-   if(Math.abs(x-n.x)>half)continue
-   for(const side of [1,-1]){
-    const y=n.y+side*(n.r+(active?30:15))
+   const center=clamp(n.x,half+3,width-half-3)
+   if(Math.abs(center-n.x)>half)continue
+   const gap=n.r+(active?30:16)
+   const positions=[[center,n.y+gap],[center,n.y-gap]]
+   if(!active){
+    const dx=n.r+half+8
+    positions.push([n.x+dx,n.y],[n.x-dx,n.y])
+   }
+   for(const [x,y] of positions){
+    if(x<half||x>width-half)continue
     if(y<h||y>height-h)continue
     if(!active&&!hot&&(boxes.some(b=>Math.abs(x-b.x)<half+b.half&&Math.abs(y-b.y)<h+b.h)||
      nodes.some(o=>o!==n&&Math.abs(o.x-x)<o.r+half&&Math.abs(o.y-y)<o.r+h)))continue
     boxes.push(n.box={x,y,half,h})
+    if(n.type==='meal'){
+     ctx.fillStyle='#071220e6';ctx.beginPath();ctx.roundRect(x-half,y-h,half*2,h*2,6);ctx.fill()
+    }
     ctx.lineWidth=4;ctx.lineJoin='round';ctx.strokeStyle='#07101fe6';ctx.strokeText(label,x,y)
-    ctx.fillStyle=active||hot?'#ffffff':lit.has(n)?n.color:tracing?'#98aabc':'#deebf9';ctx.fillText(label,x,y);break
+    ctx.fillStyle=active||hot?'#ffffff':lit.has(n)||diners.has(n)?n.color:tracing?'#98aabc':'#deebf9';ctx.fillText(label,x,y);break
    }
   }
   if(!reduced.matches||spin||Math.abs(vx)+Math.abs(vy)>.0001)redraw()
@@ -474,22 +489,23 @@ function spaceScene(canvas,nodes,links,onPick){
   const friends=new Map()
   for(const r of n.rows)for(const p of r.people)if(p!==n)friends.set(p,(friends.get(p)||0)+1)
   const by=[...friends].sort((a,b)=>b[1]-a[1])
-  const places=new Set(n.rows.map(r=>r.place))
+  const places=new Set(n.rows.map(r=>r.shop))
   const title=el('.eyebrow')
   title.style.color=n.color;title.innerHTML=icon(n.type)+types[n.type]
-  el('h2').textContent=single?m.shop:n.label
-  el('#sub').textContent=single?m.date+'  ·  '+m.count+' 人同桌':
-   n.rows.length+' 顿饭  ·  '+(n.type==='person'?places.size+' 家饭店  ·  ':'')+friends.size+' 位饭搭子'
+  el('h2').textContent=n.label
+  el('#sub').textContent=single?m.count+' 人同桌':
+   n.rows.length+' 顿饭  ·  '+places.size+' 家饭店  ·  '+friends.size+' 位饭搭子'
   const pic=el('#photo')
   pic.hidden=!single||!n.image
   if(!pic.hidden)pic.src=n.image.src
   el('#visit').hidden=!single
   el('#kin').hidden=!by.length
-  el('#kin').textContent=single?'同桌的人':n.type==='shop'?'来过这里':'一起吃过'
+  el('#kin').textContent=single?'同桌的人':'一起吃过'
   el('#tags').replaceChildren(...by.map(([p,v])=>button(p,p.label+(single?'':' · '+v+' 次'))))
-  el('#rows').textContent=single?'用餐地点':'聚餐记录 · '+n.rows.length
-  el('#items').replaceChildren(...(single?[button(m.place,m.shop,'在这里吃了 '+m.place.rows.length+' 次')]:
-   n.rows.map(r=>button(r.node,r.shop,r.date+'  ·  '+r.count+' 人'))))
+  const related=single?meals.filter(r=>r!==m&&r.shop===m.shop):n.rows
+  el('#rows').hidden=el('#items').hidden=!related.length
+  el('#rows').textContent=(single?'同店的其他聚餐':'聚餐记录')+' · '+related.length
+  el('#items').replaceChildren(...related.map(r=>button(r.node,r.node.label,r.count+' 人同桌')))
   el('#back').disabled=!history.length
  }
  let via=0
@@ -506,7 +522,7 @@ function spaceScene(canvas,nodes,links,onPick){
    const item=document.createElement(current?'b':'button')
    if(!compact)item.innerHTML=icon(n.type)
    const text=document.createElement('span')
-   text.textContent=n.type==='meal'?n.label+(compact?'':' · '+n.rows[0].shop):n.label
+   text.textContent=n.label
    item.append(text);item.title=n.title
    if(!compact)item.style.color=n.color
    if(!current)item.onclick=action
@@ -517,12 +533,12 @@ function spaceScene(canvas,nodes,links,onPick){
   for(const [i,n] of chain.entries()){
    if(i){
     const verb=document.createElement(path.length?'em':'span')
-    verb.textContent=path.length?relation(chain[i-1],n):'当前范围内无关联'
+    verb.textContent=path.length?relation(chain[i-1]):'当前范围内无关联'
     steps.append(verb)
    }
    steps.append(label(n,n===active,()=>i===0?rewind(history.length-1):pick(n)))
   }
-  if(!start)steps.append('点人、聚餐或饭店，查看关联')
+  if(!start)steps.append('点饭搭子或聚餐，查看关联')
   switcher.hidden=options.length<2
   if(!switcher.hidden){
    switcher.textContent='换一顿 '+(via+1)+'/'+options.length
@@ -547,7 +563,7 @@ function spaceScene(canvas,nodes,links,onPick){
   pathsUI(path,options)
   // Keep all records searchable while limiting the number of live trajectories.
   const visible=new Set([n,...path.slice(-44)])
-  const add=m=>{for(const p of [m.node,m.place,...m.people])if(visible.size<44)visible.add(p)}
+  const add=m=>{for(const p of [m.node,...m.people])if(visible.size<44)visible.add(p)}
   for(const m of n.rows)add(m)
   for(const m of meals)add(m)
   const drawLinks=links.filter(([a,b])=>visible.has(a)&&visible.has(b))
@@ -602,7 +618,7 @@ function spaceScene(canvas,nodes,links,onPick){
   const choices=list.filter(n=>(n.title+' '+n.label).toLowerCase().includes(value))
   const box=el('#matches')
   box.hidden=false
-  box.replaceChildren(...choices.map(n=>button(n,n.title,types[n.type])))
+  box.replaceChildren(...choices.map(n=>button(n,n.label,types[n.type])))
   if(!choices.length)box.textContent='没有找到相关记录'
  }
  el('#search').onfocus=el('#search').oninput=search

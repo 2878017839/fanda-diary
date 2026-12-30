@@ -11,16 +11,29 @@ const member=id=>({id,name:'同名'})
 const records=[{id:1,date:'2026-04-11',shop:'甲',members:[member(1),member(2)]},
  {id:2,date:'2026-04-11',shop:'甲',members:[member(1)]},{id:3,date:'2026-04-12',shop:'乙',members:[]}]
 const {all,links}=model(records)
-assert.equal(all.size,7)
-assert.equal(links.length,6)
-assert.equal(all.get('shop:甲').rows.length,2)
+assert.equal(all.size,5)
+assert.equal(links.length,3)
+assert.ok(links.every(([a,b])=>a.type==='person'&&b.type==='meal'&&b.rows[0].people.includes(a)))
+assert.equal(records[0].node.label,'04.11：甲')
+assert.equal(records[1].node.label,'04.11：甲 · 2')
+const visits=[{id:1,date:'2025-04-11',shop:'甲',members:[member(3),member(4)]},
+ {id:2,date:'2026-04-11',shop:'甲',members:[member(3),member(4)]},
+ {id:3,date:'2026-04-11',shop:'乙',members:[member(5)]},
+ {id:4,date:'2026-04-12',shop:'甲',members:[member(6)]}]
+const multi=model(visits)
+assert.equal(visits[0].node.label,'2025.04.11：甲')
+assert.equal(visits[1].node.label,'2026.04.11：甲')
+assert.equal(visits[2].node.label,'2026.04.11：乙')
+const related=relationships(multi.links)
+assert.equal(related(multi.all.get('person:3'),multi.all.get('person:4')).options.length,2)
+assert.equal(related(visits[0].node,visits[3].node).path.length,0)
+assert.equal(related(visits[0].node,visits[1].node).path[1].type,'person')
 assert.equal(all.get('person:2').rows.length,1)
 assert.notEqual(records[0].node.label,records[1].node.label)
 const connect=relationships(links)
-const start=all.get('person:1'),other=all.get('person:2'),place=all.get('shop:甲')
-assert.equal(connect(start,place).options.length,2)
-const route=connect(start,place).path
-const layout=arrange([...all.values()],links,place,route)
+const start=all.get('person:1'),other=all.get('person:2')
+const route=connect(start,other).path
+const layout=arrange([...all.values()],links,other,route)
 assert.ok(layout.get(start)[0]<layout.get(route[1])[0]&&layout.get(route[1])[0]<0)
 assert.equal(connect(start,other).path[1],records[0].node)
 assert.equal(connect(other,records[1].node).path.length,4)
