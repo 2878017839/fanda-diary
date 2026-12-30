@@ -1881,6 +1881,18 @@ function spaceScene(canvas,nodes,links,onPick){
  @media(min-width:801px){footer{gap:7px;padding-bottom:12px}}
  @media(max-width:800px){#film{width:95%;margin-bottom:6px;padding:0 5px;gap:4px;font-size:12px}#replay{gap:3px}#photo{margin-bottom:5px}.body{grid-template-rows:1fr min(28dvh,230px)}}
  @media(max-height:650px){footer p,.bar{display:none}footer{gap:3px;padding-bottom:4px}#film{margin:0}}
+ #exit.start{background:#7df6d9;color:#072c27;padding:0 15px;font-weight:700;font-size:14px;white-space:nowrap;box-shadow:0 0 22px #62ffcf20}
+ #exit.start:hover{background:#afffe7;color:#072c27}
+ header:has(#exit.start) #compare{color:#b4ede6;background:#113032;border-color:#65e6d946}
+ header:has(#exit.start) #compare[aria-pressed=true]{background:#225056;color:white}
+ @media(max-width:620px){
+  header:has(#exit.start){display:grid;grid-template-columns:30px 1fr auto auto;gap:7px 8px}
+  header:has(#exit.start) .find{grid-row:2;grid-column:1/-1;max-width:none;width:100%}
+  header:has(#exit.start) #matches{width:100%}
+  #exit.start{padding:0 10px;min-height:35px;font-size:13px}
+  #exit.start svg{display:none}
+ }
+ @media(max-height:560px) and (max-width:620px){header:has(#exit.start){display:flex}header:has(#exit.start) h1,header:has(#exit.start) .brand{display:none}}
  </style>
  <main>
   <header><div class="brand">${icon('graph')}</div><h1>饭搭图谱</h1><span id="scope"></span>
@@ -2302,7 +2314,17 @@ function spaceScene(canvas,nodes,links,onPick){
  el('#plus').onclick=()=>scene.scale(1.2)
  el('#minus').onclick=()=>scene.scale(1/1.2)
  el('#visit').onclick=()=>{host.close();visit((playingNode||inspected||active).rows[0].id)}
- el('#exit').onclick=()=>host.close()
+ const exit=el('#exit')
+ if(options.landing){
+  const title=options.landing==='editor'?'去记账':'看日记'
+  exit.classList.add('start')
+  exit.title=title;exit.setAttribute('aria-label',title)
+  exit.innerHTML=title+icon('right')
+ }
+ exit.onclick=()=>{
+  if(options.onEntry)host.addEventListener('close',options.onEntry,{once:true})
+  host.close()
+ }
  host.onkeydown=e=>{
   e.stopPropagation()
   if(e.key==='Escape'&&!el('#matches').hidden){e.preventDefault();el('#matches').hidden=true;el('canvas').focus();return}
@@ -2320,7 +2342,7 @@ function spaceScene(canvas,nodes,links,onPick){
   for(const u of urls)URL.revokeObjectURL(u)
   host.remove()
  }
- host.showModal();el('#exit').focus();el('#matches').hidden=true
+ host.showModal();el('#exit').focus({preventScroll:true});el('#matches').hidden=true
  const initial=options.initial
  pick(all.get(initial?.pick)||home)
  if(initial?.ids?.length&&initial.ids.every(id=>all.has('person:'+id))){
@@ -2535,16 +2557,30 @@ launchOrbit.onclick=event=>{
  if(!report?.rows.length||$('#mealOrbit'))return
  showOrbit(report.rows,spaces[scope].name+' · '+$('#range').textContent)
 }
-function showOrbit(rows,label,autoPlay=false){
+function showOrbit(rows,label,autoPlay=false,landing=false){
+ const options=graphPrefs(scope+'.'+(landing&&!report.rows.length?'history':range.join('.')),autoPlay)
+ if(landing){
+  options.landing='editor'
+  options.onEntry=()=>{
+   $('#shop').focus({preventScroll:true})
+   $('#entry').scrollIntoView({block:'nearest'})
+  }
+  // Keep the opening composition complete. A saved comparison is for manual visits.
+  delete options.initial
+  const remember=options.remember
+  let first=true
+  if(remember)options.remember=state=>{if(!first)remember(state);first=false}
+ }
  const names=new Map(book.people.map(p=>[p.id,displayName(p)]))
  orbitGraph({
-  scope:label,options:graphPrefs(scope+'.'+range.join('.'),autoPlay),
+  scope:label,options,
   meals:rows.map(({m})=>{
    const key=coverKey(memoryOf(m))
    return {id:m.id,date:m.date,shop:m.shop,count:m.ids.length,members:m.ids.map(id=>({id,name:names.get(id)})),
     photo:key&&!m.pics.includes(key)?()=>readPhoto(key):null}
   }),
   visit(id){
+   if(landing&&!report.rows.some(r=>r.m.id===id)){mode='all';offset=0;render()}
    if(autoPlay){
     if(!noChanges())return
     recall.close()
@@ -4553,7 +4589,7 @@ const personal=(()=>{
   window.addEventListener('focus',schedule)
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()})
   setInterval(()=>{if(!document.hidden&&!working&&!conflict)sync()},15000)
-  sync()
+  return sync()
  }
  async function start(){
   if(desktop){
@@ -4563,7 +4599,7 @@ const personal=(()=>{
     }
    })
   }
-  if(active){startSync();return}
+  if(active)return startSync()
   if(localOnly){
    status('本机副本 · 与个人云账本分开保留')
    other.hidden=false;other.textContent='返回个人账本';other.onclick=()=>location.assign('/edit')
@@ -4586,6 +4622,16 @@ const personal=(()=>{
  }
  return {start,prepare,changed,paired:()=>active,sending:()=>working&&pending||!!sharing.uploading?.(),askPassword,retryTeam}
 })()
+// Opening the graph is a navigation choice, not a consequence of render() or a sync.
+function enterDiary(){
+ if(location.hash==='#connect'||new URLSearchParams(location.search).has('local')||
+    dirty||busy||together||draft?.id||changes.size||document.querySelector('dialog[open]')||
+    $('#cloudBar').hasAttribute('data-error')&&$('#cloudRun').textContent==='核对版本')return
+ const history=!report.rows.length
+ const rows=history?book.meals.filter(m=>inScope(m)).map(m=>({m})):report.rows
+ if(!rows.length)return
+ showOrbit(rows,spaces[scope].name+' · '+(history?'全部日期':$('#range').textContent),false,true)
+}
 // This entry only seeds an empty browser from the owner's existing published board.
 // The access link itself is supplied by the owner, never bundled with the site.
 async function openWebBook(){
@@ -4667,7 +4713,22 @@ async function start(){
  resetForm();render()
  setText('#status',book.rev?'已保存到本机':'本机账本')
  $('#main').inert=false
- personal.start().catch(fail)
+ const loading=personal.start().catch(fail)
+ const cached=!!book.meals.length
+ const interrupted=new AbortController()
+ let acted=false
+ const stop=()=>{acted=true;document.body.classList.remove('opening')}
+ for(const event of ['pointerdown','keydown'])document.addEventListener(event,stop,{once:true,capture:true,signal:interrupted.signal})
+ if(cached&&!document.querySelector('dialog[open]'))document.body.classList.add('opening')
+ try{
+  // Give a newer cloud copy priority, without making an offline local diary wait on the network.
+  if(cached)await Promise.race([loading,new Promise(done=>setTimeout(done,950))])
+  else await loading
+  if(!acted)enterDiary()
+ }finally{
+  interrupted.abort()
+  document.body.classList.remove('opening')
+ }
  try{twist=drawEmblem();twist()}catch(e){console.warn('当前浏览器未启用动效。',e)}
 }
 start().catch(e=>{

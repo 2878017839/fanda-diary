@@ -13,6 +13,32 @@ for(const [page,script] of [['/edit','editor'],['/','guest']]){
 }
 const source=await readFile(new URL('../worker/editor.js',import.meta.url),'utf8')
 const part=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)))
+const entry=part('function enterDiary(){','async function openWebBook()').split('// This entry')[0]
+const ctx={location:{hash:'',search:''},URLSearchParams,dirty:false,busy:false,together:false,draft:{},changes:new Map(),
+ document:{querySelector:()=>null},$:()=>({hasAttribute:()=>false,textContent:'本月'}),
+ scope:'work',spaces:{work:{name:'同事'}},report:{rows:[]},book:{meals:[]},inScope:m=>m.space==='work'}
+const opened=[]
+ctx.showOrbit=(...args)=>opened.push(args)
+const enter=vm.runInNewContext(entry+';enterDiary',ctx)
+enter()
+assert.equal(opened.length,0)
+ctx.book.meals=[{id:1,space:'work'},{id:2,space:'friends'}]
+enter()
+assert.equal(opened.length,1)
+assert.equal(opened[0][0].length,1)
+assert.equal(opened[0][0][0].m.id,1)
+assert.equal(opened[0][3],true)
+ctx.report.rows=[{m:{id:3,space:'work'}}]
+enter()
+assert.equal(opened[1][0][0].m.id,3)
+ctx.dirty=true;enter()
+ctx.dirty=false;ctx.location.hash='#connect';enter()
+assert.equal(opened.length,2)
+const guest=await get('/guest.js')
+assert.match(guest,/if\(!refresh&&!stream.hidden&&rows.length\)launchOrbit.click\(\)/)
+assert.match(guest,/landing:'viewer'/)
+assert.doesNotMatch(guest,/landing='editor'/)
+console.log('PASS graph first on entry, date fallback within board, empty diary, drafts, pairing and viewer refresh')
 const {billFields,issueStats}=vm.runInNewContext(
  part('function billFields','function readScreen')+part('function issueStats','const recall=')+';({billFields,issueStats})',
  {cents:s=>Math.round(Number(s)*100),today:()=>'2026-12-30',validDay:d=>!Number.isNaN(Date.parse(d))&&new Date(d).toISOString().startsWith(d),memoryOf:m=>m.memory})

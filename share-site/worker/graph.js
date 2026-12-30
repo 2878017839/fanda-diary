@@ -553,6 +553,18 @@ function spaceScene(canvas,nodes,links,onPick){
  @media(min-width:801px){footer{gap:7px;padding-bottom:12px}}
  @media(max-width:800px){#film{width:95%;margin-bottom:6px;padding:0 5px;gap:4px;font-size:12px}#replay{gap:3px}#photo{margin-bottom:5px}.body{grid-template-rows:1fr min(28dvh,230px)}}
  @media(max-height:650px){footer p,.bar{display:none}footer{gap:3px;padding-bottom:4px}#film{margin:0}}
+ #exit.start{background:#7df6d9;color:#072c27;padding:0 15px;font-weight:700;font-size:14px;white-space:nowrap;box-shadow:0 0 22px #62ffcf20}
+ #exit.start:hover{background:#afffe7;color:#072c27}
+ header:has(#exit.start) #compare{color:#b4ede6;background:#113032;border-color:#65e6d946}
+ header:has(#exit.start) #compare[aria-pressed=true]{background:#225056;color:white}
+ @media(max-width:620px){
+  header:has(#exit.start){display:grid;grid-template-columns:30px 1fr auto auto;gap:7px 8px}
+  header:has(#exit.start) .find{grid-row:2;grid-column:1/-1;max-width:none;width:100%}
+  header:has(#exit.start) #matches{width:100%}
+  #exit.start{padding:0 10px;min-height:35px;font-size:13px}
+  #exit.start svg{display:none}
+ }
+ @media(max-height:560px) and (max-width:620px){header:has(#exit.start){display:flex}header:has(#exit.start) h1,header:has(#exit.start) .brand{display:none}}
  </style>
  <main>
   <header><div class="brand">${icon('graph')}</div><h1>饭搭图谱</h1><span id="scope"></span>
@@ -974,7 +986,17 @@ function spaceScene(canvas,nodes,links,onPick){
  el('#plus').onclick=()=>scene.scale(1.2)
  el('#minus').onclick=()=>scene.scale(1/1.2)
  el('#visit').onclick=()=>{host.close();visit((playingNode||inspected||active).rows[0].id)}
- el('#exit').onclick=()=>host.close()
+ const exit=el('#exit')
+ if(options.landing){
+  const title=options.landing==='editor'?'去记账':'看日记'
+  exit.classList.add('start')
+  exit.title=title;exit.setAttribute('aria-label',title)
+  exit.innerHTML=title+icon('right')
+ }
+ exit.onclick=()=>{
+  if(options.onEntry)host.addEventListener('close',options.onEntry,{once:true})
+  host.close()
+ }
  host.onkeydown=e=>{
   e.stopPropagation()
   if(e.key==='Escape'&&!el('#matches').hidden){e.preventDefault();el('#matches').hidden=true;el('canvas').focus();return}
@@ -992,7 +1014,7 @@ function spaceScene(canvas,nodes,links,onPick){
   for(const u of urls)URL.revokeObjectURL(u)
   host.remove()
  }
- host.showModal();el('#exit').focus();el('#matches').hidden=true
+ host.showModal();el('#exit').focus({preventScroll:true});el('#matches').hidden=true
  const initial=options.initial
  pick(all.get(initial?.pick)||home)
  if(initial?.ids?.length&&initial.ids.every(id=>all.has('person:'+id))){

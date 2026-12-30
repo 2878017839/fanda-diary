@@ -1458,7 +1458,7 @@ launchOrbit.onclick=event=>{
  event.stopPropagation()
  if(!rows.length||$('#mealOrbit'))return
  orbitGraph({
-  scope:data.title+' · '+$('#range').textContent,
+  scope:data.title+' · '+$('#range').textContent,options:{landing:'viewer'},
   meals:rows.map(m=>{
    const src=m.images[m.cover]||m.images[0]
    return {id:m.id,date:m.date,shop:m.shop,count:m.count,members:(m.shares||[]).map(([name])=>({id:name,name})),photo:src?()=>src:null}
@@ -1698,6 +1698,8 @@ async function unlock(id,code,direct,pass,refresh=false){
    return originals.get(ref.sha)
   }
   form.reset();show(content)
+  // Open once after access is granted, never during a background refresh.
+  if(!refresh&&!stream.hidden&&rows.length)launchOrbit.click()
   const version=res.headers.get('x-team-version')
   if(pass&&version)teamSession={id,code,version,auth,epoch:attempt}
  }catch{if(attempt===epoch)msg.textContent='日记暂时打不开，请检查网络并刷新重试。'}
