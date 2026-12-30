@@ -1461,7 +1461,8 @@ launchOrbit.onclick=event=>{
   scope:data.title+' · '+$('#range').textContent,options:{landing:'viewer'},
   meals:rows.map(m=>{
    const src=m.images[m.cover]||m.images[0]
-   return {id:m.id,date:m.date,shop:m.shop,count:m.count,members:(m.shares||[]).map(([name])=>({id:name,name})),photo:src?()=>src:null}
+   const gallery=[...new Set([src,...m.images])].filter(Boolean).map(image=>()=>image)
+   return {id:m.id,date:m.date,shop:m.shop,count:m.count,members:(m.shares||[]).map(([name])=>({id:name,name})),photo:src?()=>src:null,gallery}
   }),
   visit(id){
    const index=rows.findIndex(m=>m.id===id)

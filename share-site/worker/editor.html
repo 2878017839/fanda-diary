@@ -703,7 +703,7 @@ dialog.owner-login{width:min(390px,92vw)}
 </style>
 <style>#billHint{padding:8px;background:#edf5f0;font-size:13px;color:#35574e;border-radius:9px;overflow-wrap:anywhere}
 #billHint button{margin:3px;background:white;min-height:30px;height:auto}
-body.opening::after{content:'饭搭图谱';position:fixed;inset:0;display:grid;place-items:center;z-index:1000;color:#95f6dc;letter-spacing:.2em;font-weight:700;background:radial-gradient(ellipse at 42% 48%,#0d2b37,#060d19 64%)}
+
 /* Main navigation and daily shortcuts */
 #journey{display:flex;gap:3px;align-items:center;border:1px solid #dce7df;border-radius:15px;background:#ffffffbc;padding:4px}
 #journey button,#journey #openGraph,#journey #makePost{background:transparent;border:none;border-radius:11px;box-shadow:none;min-height:36px;color:#345c52;font-size:14px;gap:6px;padding:6px 13px;display:inline-flex;align-items:center;white-space:nowrap}
@@ -763,6 +763,76 @@ header.between{padding:13px 0;gap:12px;flex-wrap:wrap}
 #recall #issueNote{font-size:12px}
 @media(max-width:880px){header .brand{flex:auto}header.between{gap:9px}header .top-actions{margin:0 0 0 auto}#journey button,#journey #openGraph{padding:5px 9px}#journey{order:1}header .top-actions{order:2}#manageMenu>summary{padding:7px}#balance{font-size:13px}}
 @media(max-width:720px){#recall .issue{grid-template-columns:1fr}#recall .notes{grid-row:1}#recall .pin{margin:0}#recall .desk{margin:0;padding:0;border:0;display:flex;flex-wrap:wrap}#recall .desk button{flex:1}#recall .desk small{display:none}#recall h2{display:none}#journey{order:3;flex:1 0 100%}#journey button{flex:1;justify-content:center}header h1{font-size:17px}header .brand{flex:0 0 auto}header #viewMode{padding-inline:9px;font-size:13px}header #balance{padding:5px}#manageMenu>summary{font-size:13px}}
+</style>
+<style>/* Live diary map */
+body .page{max-width:1560px}
+#right{gap:13px}
+body #right .summary.hasOrbit{
+ display:block;padding:18px 22px 12px;position:relative;border:1px solid #18424c;border-radius:22px;
+ background:radial-gradient(ellipse at 48% 58%,#143c4699,transparent 58%),radial-gradient(ellipse at 97% 5%,#21504f85,transparent 46%),linear-gradient(125deg,#08222a,#081623 62%,#111e32);
+ box-shadow:0 16px 38px #0c302829,inset 0 1px 0 #a6fae520;isolation:isolate}
+#right .summary.hasOrbit:before{background-image:radial-gradient(#b9fff21a .7px,transparent .85px);background-size:19px 19px;mask-image:linear-gradient(0deg,#000,transparent 93%)}
+.hasOrbit #ribbon{width:22%;height:103px;top:2px;right:0;opacity:.93}
+.hasOrbit .glimmers{height:100px;width:26%;left:auto}
+.hasOrbit .filters{gap:17px}
+#right .hasOrbit .memory-title{display:flex;flex-flow:row wrap;gap:6px 18px;align-items:baseline;margin-top:12px;max-width:83%}
+#right .hasOrbit #headline{font-size:21px;font-weight:600}
+#right .hasOrbit #headline em{font-size:1.65em}
+body #right .hasOrbit #highlights,body #right .hasOrbit .range button,body #right .hasOrbit .segment button:not(.on),body #right .hasOrbit #range{color:#c5e8e3}
+#right .hasOrbit #highlights{font-size:13px;gap:10px}
+#right .hasOrbit .segment{background:#052029a6;border:1px solid #7bd4c533}
+#right .hasOrbit .segment button.on{color:#12382e}
+#orbStage{position:relative;height:clamp(302px,38vh,462px);margin:-3px -16px 0;min-width:0}
+#orbStage>div>div{display:block}
+#orbStage:after{content:'';position:absolute;inset:10px 12px;pointer-events:none;
+ background:linear-gradient(#91f3db50 0 0) left top/14px 1px,linear-gradient(#91f3db50 0 0) left top/1px 14px,linear-gradient(#91f3db50 0 0) right bottom/14px 1px,linear-gradient(#91f3db50 0 0) right bottom/1px 14px;background-repeat:no-repeat}
+#orbitMeta{display:flex;align-items:center;gap:7px;border-top:1px solid #bcfff321;padding:10px 0 0;flex-wrap:wrap;color:#c9f8ef}
+#orbitMeta button,.filters #issueButton{display:inline-flex;align-items:center;gap:5px;justify-content:center;min-height:34px;font-size:13px;padding:6px 11px;border:1px solid #a3ede92b;background:#79babb13;color:#cff6f4;border-radius:10px}
+#orbitMeta button:hover,.filters #issueButton:hover{background:#80d7d436}
+#orbitMeta #watch{background:#92f6d7;color:#052e2c;border:none;box-shadow:0 4px 16px #80f6d31f}
+#orbitMeta #watch:hover{background:#b6ffed}
+#orbCaption{flex:1 1 180px;font-weight:500;font-size:13px;line-height:1.45;color:#bbe6e3}
+#orbCaption:before{content:'';display:inline-block;width:6px;height:6px;background:#72ffdf;border-radius:50%;box-shadow:0 0 10px #60ffe0;margin:0 8px 2px 0}
+#fullOrbit .icon{width:16px;height:16px}
+#issueButton{white-space:nowrap}
+#orbitMeta #turnMap[aria-pressed=true]{border-color:#76e6cb;color:#76e6cb}
+#tablePanel #toggleSheet{display:flex;align-items:center;justify-content:flex-start;gap:10px;flex:1;padding:0;font-size:17px;color:#153c35;background:transparent;text-align:left}
+#tablePanel #toggleSheet small{font-size:13px;font-weight:500;color:#54736a}
+#toggleSheet .icon{color:#347c69;transition:transform .45s cubic-bezier(.2,1.6,.38,1)}
+#toggleSheet[aria-expanded=true] .icon{transform:rotate(90deg)}
+#sheetFold{display:grid;grid-template-rows:0fr;transition:grid-template-rows .43s cubic-bezier(.19,.9,.32,1),opacity .3s;opacity:0}
+#sheetFold>div{min-height:0;overflow:hidden}
+#tablePanel.expanded #sheetFold{grid-template-rows:1fr;opacity:1}
+#tablePanel:not(.expanded) #tableHint{display:none}
+#tablePanel .panel-head{padding:11px 20px}
+#right #album{border-radius:20px}
+@media(min-width:821px){body:not(.together) #album{grid-template-columns:clamp(132px,21%,186px) minmax(0,1fr);padding:16px 20px 16px 28px;gap:26px}#right #album-actions{margin-top:6px}}
+@media(max-width:1100px){#orbitMeta #orbCaption{flex-basis:100%}#right .hasOrbit .filters{gap:7px}#issueButton .icon{display:none}}
+@media(max-width:820px){
+ body:not(.together) .layout{display:flex;flex-direction:column;gap:12px}
+ body:not(.together) #right{display:contents}
+ body:not(.together) .layout>* ,body:not(.together) #right>*{width:100%;max-width:100%}
+ body:not(.together) #right .summary{order:-1}
+ body:not(.together) #entry{order:0}
+ body:not(.together) #album{order:1}
+ body:not(.together) #tablePanel{order:2}
+ #orbStage{height:clamp(285px,38vh,390px)}
+}
+@media(max-width:610px){
+ body #right .summary.hasOrbit{padding:12px 12px 10px}
+ #right .hasOrbit .memory-title{max-width:100%;gap:3px 11px}
+ .hasOrbit #ribbon,.hasOrbit .glimmers{display:none}
+ #right .hasOrbit .filters{max-width:100%;justify-content:space-between;width:100%;gap:3px}
+ .filters #issueButton{padding:5px 7px;font-size:12px}
+ #orbStage{margin:4px -8px 0;height:300px}
+ #orbitMeta{gap:5px}#orbitMeta button{font-size:12px;padding:5px 9px}
+ #right .hasOrbit #headline{font-size:18px}
+ #right .hasOrbit #highlights{font-size:12px}
+ #tablePanel #toggleSheet{font-size:15px;gap:4px}
+ #tablePanel .panel-head{padding:9px 12px}
+ #tablePanel #toggleSheet small{font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){#sheetFold,#toggleSheet .icon{transition:none}}
 </style>
 </head>
 <body>
@@ -838,12 +908,19 @@ header.between{padding:13px 0;gap:12px;flex-wrap:wrap}
   <div class="filters">
    <div class="segment"><button data-act="period" data-mode="week">本周</button><button data-act="period" data-mode="month">本月</button><button data-act="period" data-mode="all">全部</button></div>
    <div class="flex range"><button aria-label="上一期" data-act="prev" data-icon="prev"></button><span id="range"></span><button aria-label="下一期" data-act="next" data-icon="next"></button></div>
-  </div>
-  <div class="memory-title" aria-live="polite"><h2 id="headline"></h2><div id="highlights"></div></div>
+    <button type="button" id="issueButton" data-icon="book">月刊</button>
+   </div>
+   <div class="memory-title" aria-live="polite"><h2 id="headline"></h2><div id="highlights"></div></div>
   <div class="glimmers" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
   <canvas id="ribbon" width="500" height="340" aria-hidden="true"></canvas>
- </div>
- <section class="album panel" id="album" aria-label="聚餐相册">
+   <div id="orbStage" role="region" aria-label="日记页饭搭图谱" hidden></div>
+   <div id="orbitMeta" hidden><span id="orbCaption" aria-live="polite"></span>
+    <button id="turnMap" aria-pressed="false">旋转</button>
+    <button id="fullOrbit" data-icon="orbit">展开图谱</button>
+    <button id="watch" data-icon="play">播放回忆</button>
+   </div>
+  </div>
+  <section class="album panel" id="album" aria-label="聚餐相册">
   <div class="stage" id="stage"><span id="timeStamp" hidden></span><div id="frame"><div id="paperCover"></div><button type="button" data-act="openSnap" id="zoomCover" aria-label="放大查看聚餐照" title="放大查看聚餐照" hidden></button></div></div>
   <div class="story">
    <div class="between">
@@ -863,13 +940,14 @@ header.between{padding:13px 0;gap:12px;flex-wrap:wrap}
   </div>
  </section>
  <section class="panel table-panel" id="tablePanel">
-  <div class="between panel-head"><div class="flex"><h2>分摊明细</h2><span id="tableHint">点击金额可调整</span></div><button class="tiny" id="copyShares" data-act="copyShares" data-icon="copy">复制分摊</button></div>
-  <div class="flex" id="pending" hidden>
+  <div class="between panel-head"><button id="toggleSheet" data-icon="next" aria-expanded="false" aria-controls="sheetFold">分摊明细 <small id="sheetMeta"></small></button><span id="tableHint">点击金额可调整</span><button class="tiny" id="copyShares" data-act="copyShares" data-icon="copy">复制分摊</button></div>
+   <div id="sheetFold" inert><div>
+   <div class="flex" id="pending" hidden>
    <span id="pendingText" class="grow" aria-live="polite"></span>
    <button data-act="discard" class="tiny">取消</button>
    <button data-act="apply" id="apply" class="primary">保存调整</button>
   </div>
-  <div id="sheet"></div>
+  <div id="sheet"></div></div></div>
  </section>
 
  
