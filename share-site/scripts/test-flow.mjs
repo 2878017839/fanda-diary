@@ -86,7 +86,17 @@ assert.doesNotMatch(part('function graphMeal','function diaryRows'),/\.note|\.pa
  assert.equal(played[1][3],null)
 }
 const guest=await get('/guest.js')
-assert.match(guest,/if\(!refresh&&!stream.hidden&&rows.length\)launchOrbit.click\(\)/)
+const viewer=await get('/')
+for(const id of ['journey','orbStage','pickGroup','watch','toggleSheet','sheetFold','recall']){
+ assert.ok(viewer.includes('id="'+id+'"'),id)
+}
+assert.doesNotMatch(viewer,/id="(?:save|resetEntry|cloudRun|backupFile|personal-device-v1)"/)
+assert.match(viewer,/id="sheetFold" inert/)
+assert.match(viewer,/#orbitMeta #watch\{/)
+assert.match(viewer,/#right .summary.hasOrbit\{/)
+assert.doesNotMatch(guest,/launchOrbit\.click\(|showGraph\(true\)\s*$/m)
+assert.match(guest,/options:\{mount:stage,highlight,onGroup/)
+assert.match(guest,/showGraph\(true,mapView\?\.selection\(\)\)/)
 assert.match(guest,/landing:'viewer'/)
 assert.doesNotMatch(guest,/landing='editor'/)
 console.log('PASS inline graph, participant and shop selection, date bounds, exact groups, separate visits and receipt exclusion')

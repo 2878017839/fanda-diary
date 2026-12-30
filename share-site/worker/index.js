@@ -974,9 +974,64 @@ header:has(#journalTabs button:nth-child(6)) .tools .status{display:none}
  #entry .diner{margin-top:3px}
 }
 @media(max-width:365px){.top-actions button .icon{display:none}#guestActions{gap:1px}.brand{gap:5px}}
+/* shared diary styles */
+#journey{margin-right:4px}
+header.between{justify-content:flex-start}
+#bookBadge{max-width:11em;overflow:hidden;white-space:nowrap}
+#ownerEntry{margin-left:auto}
+#orbitMeta button{min-height:36px}
+#sheetFold #sheet{min-width:0}
+#sheetFold>div{min-width:0}
+#tablePanel #toggleSheet{flex-wrap:wrap;gap:6px}
+#sheetMeta{white-space:nowrap}
+#tablePanel .panel-head{gap:8px}
+#recall .pin select:disabled{opacity:1;color:#27574c}
+#entry #shop{overflow:hidden;text-overflow:ellipsis}
+@media(max-width:1050px){
+ #journey button,#journey #openGraph{padding-inline:9px}
+ header.between{gap:8px}
+ #guestActions{gap:4px}
+ #guestActions button{padding-inline:8px}
+ #bookBadge{display:none}
+}
+@media(max-width:820px){
+ body:not(.together) #main #album{order:-1}
+ body:not(.together) #main .summary{order:-2}
+ #main #entry{order:0}
+ #journey{order:3}
+ #main .summary.hasOrbit{max-width:100%}
+ #orbitMeta button{min-height:40px}
+ #guestActions button{min-height:36px}
+}
+@media(max-width:715px){
+ #journey{width:100%;margin:0}
+ #journey button,#journey #openGraph{flex:1}
+ #ownerEntry{font-size:13px;padding:4px}
+ #guestActions{flex-wrap:nowrap}
+ #guestActions button{padding-inline:4px}
+ #guestActions #lock{font-size:0}
+ #lock:before{content:'锁定';font-size:13px}
+ header:has(#journey:not([hidden])) #ownerEntry{display:none}
+ #guestActions .icon{display:none}
+ #guestActions #sharePage{white-space:nowrap}
+ #guestActions #viewMode{padding-inline:8px}
+ #tablePanel #toggleSheet small{font-size:12px}
+}
+@media(max-width:400px){
+ #tablePanel #copyShares{padding-inline:0}
+ #tablePanel #copyShares .icon{display:none}
+ #tablePanel .panel-head{gap:2px}
+ #tablePanel #toggleSheet{font-size:14px;gap:3px}
+ .filters .segment button{padding-inline:6px}
+}
 </style></head>
 <body data-tone="work"><div class="page">
 <header class="between"><div class="brand"><span class="logo" data-icon="bowl"></span><h1>饭搭日记</h1></div>
+<nav id="journey" aria-label="主要功能" hidden>
+ <button id="diary" data-icon="book" aria-current="page">日记</button>
+ <button id="openGraph" data-icon="graph" aria-haspopup="dialog">图谱</button>
+ <button id="memories" data-icon="envelope" aria-haspopup="dialog">回忆</button>
+</nav>
 <a id="ownerEntry" href="/edit" class="ghost" style="text-decoration:none" hidden>去记账</a>
 <span id="bookBadge" hidden></span><div class="flex top-actions" id="guestActions" hidden>
 <button id="lock" class="tiny">锁定日记</button><button id="sharePage" class="ghost" data-icon="copy">复制链接</button>
@@ -1001,10 +1056,12 @@ header:has(#journalTabs button:nth-child(6)) .tools .status{display:none}
   <div class="filters">
    <div class="segment"><button data-act="period" data-mode="week">本周</button><button data-act="period" data-mode="month">本月</button><button data-act="period" data-mode="all">全部</button></div>
    <div class="flex range"><button aria-label="上一期" data-act="prev" data-icon="prev"></button><span id="range"></span><button aria-label="下一期" data-act="next" data-icon="next"></button></div>
+   <button type="button" id="issueButton" data-icon="book" aria-haspopup="dialog">月刊</button>
   </div>
   <div class="memory-title" aria-live="polite"><h2 id="headline"></h2><div id="highlights"></div></div>
   <div class="glimmers" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
   <canvas id="ribbon" width="500" height="340" aria-hidden="true"></canvas>
+   <!-- shared diary graph -->
  </div>
  <section class="album panel" id="album" aria-label="聚餐相册">
   <div class="stage" id="stage"><span id="timeStamp" hidden></span><div id="frame"><div id="paperCover"></div><button type="button" data-act="openSnap" id="zoomCover" aria-label="放大查看聚餐照" title="放大查看聚餐照" hidden></button></div></div>
@@ -1026,13 +1083,14 @@ header:has(#journalTabs button:nth-child(6)) .tools .status{display:none}
   </div>
  </section>
  <section class="panel table-panel" id="tablePanel">
-  <div class="between panel-head"><div class="flex"><h2>分摊明细</h2><span id="tableHint">点一行查看这顿饭</span></div><button class="tiny" id="copyShares" data-act="copyShares" data-icon="copy">复制分摊</button></div>
-  <div id="sheet"></div>
+  <div class="between panel-head"><button id="toggleSheet" data-icon="next" aria-controls="sheetFold" aria-expanded="false"><span id="sheetTitle">分摊明细</span><small id="sheetMeta"></small></button><span id="tableHint">点一行查看这顿饭</span><button class="tiny" id="copyShares" data-act="copyShares" data-icon="copy">复制分摊</button></div>
+  <div id="sheetFold" inert><div><div id="sheet"></div></div></div>
  </section>
 
  
 </section>
 </main></section></div>
+<!-- shared monthly poster -->
 <dialog class="photo" id="photoViewer" aria-labelledby="dialogTitle"><div class="between title"><h2 id="dialogTitle"></h2><span id="photoNo"></span><button class="x" aria-label="关闭照片" id="closePhoto">×</button></div><div id="largePhoto"></div><div class="between bottom"><button id="before">上一张</button><a id="saveImage" download>保存图片</a><button id="after">下一张</button></div></dialog>
 <div id="toast" role="status" hidden></div><script src="/guest.js"></script></body></html>`
 
@@ -1081,11 +1139,11 @@ const parse=hash=>/^#([a-f0-9]{32})(?:-([A-HJ-NP-Z2-9]{20}))?$/.exec(hash)
 let teamSession=null,checking=false
 async function refreshTeam(){
  const s=teamSession
- if(!s||checking||document.hidden||$('#mealOrbit')||$('#photoViewer').open||s.epoch!==epoch)return
+ if(!s||checking||recall.open||document.hidden||$('#mealOrbit')||$('#photoViewer').open||s.epoch!==epoch)return
  checking=true
  try{
   const r=await fetch('/api/open/'+s.id,{method:'POST',headers:{...s.auth,'x-team-version':s.version},credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(15000)})
-  if(teamSession!==s||epoch!==s.epoch||$('#mealOrbit')||$('#photoViewer').open)return
+  if(teamSession!==s||epoch!==s.epoch||recall.open||$('#mealOrbit')||$('#photoViewer').open)return
   if(r.status===403||r.status===401){route();$('#msg').textContent=r.status===401?'请重新输入同事密码。':'同事分享已停止。';return}
   if(r.status===205)await unlock(s.id,s.code,false,s.auth['x-team'],true)
  }catch{}finally{checking=false}
@@ -1094,6 +1152,8 @@ setInterval(refreshTeam,45000)
 window.addEventListener('online',refreshTeam)
 document.addEventListener('visibilitychange',refreshTeam)
 function reset(){
+ releaseGraph();recall.close();foldShares(false)
+ $('#journey').hidden=true
  $('#mealOrbit')?.close()
  teamSession=null
  epoch++
@@ -1151,6 +1211,7 @@ const $$=s=>Array.from(document.querySelectorAll(s))
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const icons={
+ graph:'<path d="M6 16 11 7m3 0 4 9M8 18h8"/><circle cx="12" cy="5" r="3"/><circle cx="5" cy="18" r="3"/><circle cx="19" cy="18" r="3"/>',
  star:'<path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.9-6.2-3.3-6.2 3.3L7 14.2 2 9.3l6.9-1Z"/>',
  plus:'<path d="M5 12h14M12 5v14"/>',
  more:'<g fill="currentColor" stroke="none"><circle cx="4.5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19.5" cy="12" r="2"/></g>',
@@ -1425,7 +1486,7 @@ async function copy(t){
  try{await navigator.clipboard.writeText(t);toast('已复制')}
  catch{prompt('选中后复制',t)}
 }
-function show(payload){
+function show(payload,previous){
  if(!Array.isArray(payload.meals))throw Error()
  if(!payload.meals.length){
   $('#msg').textContent='还没有可查看的同事聚餐，记下新的一顿后会自动出现。'
@@ -1439,38 +1500,145 @@ function show(payload){
  const badge=icon(({work:'cup',friends:'clink',love:'heart',home:'home',flower:'flower',orbit:'orbit'})[theme]||'book')+esc(data.title)
  $('#entryMark').innerHTML=badge
  $('#bookBadge').innerHTML=badge+' <span>'+data.meals.length+'</span>'
- $('#bookBadge').hidden=false;$('#ticket').hidden=true;stream.hidden=false;$('#lock').hidden=false;$('#guestActions').hidden=false
+ $('#ownerEntry').hidden=true
+ $('#journey').hidden=false;$('#bookBadge').hidden=false;$('#ticket').hidden=true;stream.hidden=false;$('#lock').hidden=false;$('#guestActions').hidden=false
  $('#sharePage').hidden=!!location.hash&&!parse(location.hash)?.[2]
  if(!location.hash)$('#sharePage').textContent='复制网址'
  mode=data.meals[0].date.slice(0,7)===data.meals.at(-1).date.slice(0,7)?'month':'all'
  offset=0
- if(!twist)twist=drawEmblem()
+ if(previous){
+  mode=previous.mode
+  offset=previous.offset
+  if(mode==='month'&&offset){
+   const month=d=>Number(d.slice(0,4))*12+Number(d.slice(5,7))
+   offset+=month(previous.first)-month(data.meals[0].date)
+  }
+  if(mode==='week'&&offset){
+   const week=d=>Math.floor((Date.parse(d)/86400000+3)/7)
+   offset+=week(previous.first)-week(data.meals[0].date)
+  }
+  if(offset>0)offset=0
+  foldShares(previous.expanded)
+ }
+ if(!twist)twist=drawEmblem($('#ribbon'),()=>document.body.dataset.tone==='work'?'all':document.body.dataset.tone)
  render()
+ if(previous?.meal){
+  const i=rows.findIndex(m=>m.shop===previous.meal.shop&&m.date===previous.meal.date)
+  if(i>=0)select(i)
+ }
 }
-const launchOrbit=document.createElement('button')
-launchOrbit.type='button'
-launchOrbit.id='openGraph'
-launchOrbit.style.cssText='display:inline-flex;align-items:center;gap:6px;background:#163648aa;color:#ebfffb;border:1px solid #c7fffa55;border-radius:11px;min-height:35px;padding:5px 12px;font-size:14px;white-space:nowrap;cursor:pointer;box-shadow:inset 0 0 16px #60fbef12'
-launchOrbit.innerHTML='<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="#96ffe1" fill="none" stroke-width="1.7"><path d="m6 16 5-9m3 0 4 9M8 18h8"/><circle cx="12" cy="5" r="3"/><circle cx="5" cy="18" r="3"/><circle cx="19" cy="18" r="3"/></svg>饭搭图谱'
-$('.summary .filters').append(launchOrbit)
-launchOrbit.hidden=true
-launchOrbit.onclick=event=>{
- event.stopPropagation()
+const launchOrbit=$('#openGraph')
+const setText=(selector,value)=>{$(selector).textContent=value}
+let mapView=null
+function releaseGraph(){
+ mapView?.stop()
+ mapView=null
+}
+function guestMeal(m){
+ const src=m.images[m.cover]||m.images[0]
+ const gallery=[...new Set([src,...m.images])].filter(Boolean).map(image=>()=>image)
+ // Graph selections use numeric IDs. Keep the same mapping in the preview, enlarged graph and replay.
+ const members=(m.shares||[]).map(([name])=>({id:people.indexOf(name),name}))
+ return {id:m.id,date:m.date,shop:m.shop,count:m.count,members,photo:gallery[0]||null,gallery}
+}
+function scopeLabel(){return data.title+' · '+$('#range').textContent}
+function visitMeal(id,scroll=false){
+ const index=rows.findIndex(m=>m.id===id)
+ if(index<0)return
+ select(index)
+ if(scroll)$('#album').scrollIntoView({block:'nearest'})
+}
+function showGraph(autoPlay,initial){
  if(!rows.length||$('#mealOrbit'))return
  orbitGraph({
-  scope:data.title+' · '+$('#range').textContent,options:{landing:'viewer'},
-  meals:rows.map(m=>{
-   const src=m.images[m.cover]||m.images[0]
-   const gallery=[...new Set([src,...m.images])].filter(Boolean).map(image=>()=>image)
-   return {id:m.id,date:m.date,shop:m.shop,count:m.count,members:(m.shares||[]).map(([name])=>({id:name,name})),photo:src?()=>src:null,gallery}
-  }),
-  visit(id){
-   const index=rows.findIndex(m=>m.id===id)
-   if(index>=0){select(index);$('#album').scrollIntoView({block:'nearest'})}
-  }
+  meals:rows.map(guestMeal),scope:scopeLabel(),options:{landing:'viewer',autoPlay,initial},
+  visit(id){visitMeal(id,true)}
  })
 }
+function renderOrbit(){
+ releaseGraph()
+ const stage=$('#orbStage'),empty=!rows.length
+ stage.hidden=$('#orbitMeta').hidden=empty
+ $('.summary').classList.toggle('hasOrbit',!empty)
+ launchOrbit.disabled=$('#memories').disabled=$('#issueButton').disabled=empty
+ $('#issueButton').hidden=!people.length
+ $('#pickGroup').hidden=!people.length
+ if(empty)return
+ const meals=rows.map(guestMeal)
+ const days=1+Math.round((Date.parse(rows[0].date)-Date.parse(rows.at(-1).date))/86400000)
+ const caption=(days>1?'跨越 '+days+' 天':'同一天')+' · '+sum(rows,m=>m.count)+' 人次同桌'
+ function highlight(node,inGroup=false){
+  if(!inGroup)setText('#orbCaption',node.type==='person'?node.label+' · '+node.rows.length+' 顿 · '+new Set(node.rows.map(m=>m.shop)).size+' 家店':node.title)
+  if(node.type==='meal')visitMeal(node.rows[0].id)
+ }
+ /* shared graph controls */
+ mapView=orbitGraph({meals,scope:scopeLabel(),options:{mount:stage,highlight,onGroup,expand:selection=>showGraph(false,selection)}})
+}
+launchOrbit.onclick=$('#fullOrbit').onclick=()=>mapView?.open()
+$('#watch').onclick=$('#memories').onclick=()=>{
+ if($('#watch').disabled)return toast($('#watch').title)
+ showGraph(true,mapView?.selection())
+}
+$('#turnMap').onclick=()=>{
+ if(!mapView)return
+ const on=mapView.rotate()
+ $('#turnMap').setAttribute('aria-pressed',String(on));setText('#turnMap',on?'暂停':'旋转')
+}
+$('#pickGroup').onclick=()=>mapView?.toggleGroup()
+$('#diary').onclick=()=>{
+ mapView?.reset()
+ $('.summary').scrollIntoView({block:'nearest'})
+}
+function foldShares(open){
+ $('#sheetFold').inert=!open
+ $('#tablePanel').classList.toggle('expanded',open)
+ $('#toggleSheet').setAttribute('aria-expanded',String(open))
+}
+$('#toggleSheet').onclick=()=>foldShares($('#sheetFold').inert)
 
+const recall=$('#recall'),poster=$('#poster')
+let issueMonth='',edition=0,currentIssue=[],issuePhotos=[],photoOffset=0
+const memoryOf=m=>({photos:m.images})
+async function readPhoto(src){
+ // A validated shared thumbnail can be used offline without contacting the owner's storage.
+ const [header,base64]=src.split(',')
+ return new Blob([Uint8Array.from(atob(base64),c=>c.charCodeAt(0))],{type:header.slice(5,-7)})
+}
+/* shared poster renderer */
+function months(){return [...new Set(data.meals.map(m=>m.date.slice(0,7)))]}
+function turnIssue(month){
+ if(!month)return
+ issueMonth=month
+ const keys=months(),index=keys.indexOf(month)
+ $('#earlierIssue').disabled=index===keys.length-1
+ $('#laterIssue').disabled=index===0
+ currentIssue=data.meals.filter(m=>m.date.startsWith(month)).map(m=>({...m,ids:(m.shares||[]).map(pair=>pair[0])}))
+ issuePhotos=currentIssue.flatMap(m=>[m.images[m.cover]||m.images[0]]).filter(Boolean)
+ issuePhotos.push(...currentIssue.flatMap(m=>m.images.filter((_,i)=>i!==(m.images[m.cover]?m.cover:0))))
+ photoOffset=0
+ $('#nextCover').hidden=issuePhotos.length<2
+ const facts=issueStats(currentIssue)
+ setText('#issueWhen',issueMonth.replace('-',' 年 ')+' 月')
+ setText('#issueStory',facts.summary+'。'+facts.line)
+ drawIssue()
+}
+$('#issueButton').onclick=()=>{
+ $('#issueScope').replaceChildren(new Option(data.title))
+ $('#issueScope').disabled=true
+ poster.hidden=true
+ recall.showModal()
+ turnIssue(rows[focus].date.slice(0,7))
+}
+$('#earlierIssue').onclick=()=>turnIssue(months()[months().indexOf(issueMonth)+1])
+$('#laterIssue').onclick=()=>turnIssue(months()[months().indexOf(issueMonth)-1])
+$('#nextCover').onclick=()=>{photoOffset=(photoOffset+1)%issuePhotos.length;drawIssue()}
+$('#saveIssue').onclick=()=>{
+ const link=document.createElement('a')
+ link.href=poster.toDataURL('image/png');link.download='饭搭月刊-'+issueMonth+'.png'
+ link.click()
+}
+$('#closeRecall').onclick=()=>recall.close()
+recall.onclose=()=>{edition++;currentIssue=[];issuePhotos=[];poster.width=1200}
 function render(){
  const first=data.meals[0].date
  const start=new Date(first+'T00:00:00Z'),end=new Date(start)
@@ -1496,7 +1664,7 @@ function render(){
  people=Array.from(new Set(rows.flatMap(m=>(m.shares||[]).map(pair=>pair[0]))))
  if(data.order)people.sort((a,b)=>data.order.indexOf(a)-data.order.indexOf(b))
  albums=rows.flatMap(m=>m.images.map((src,i)=>({src,m,i})))
- launchOrbit.hidden=!rows.length
+ renderOrbit()
  const spots=new Set(rows.map(m=>m.shop)).size
  $('#headline').innerHTML=rows.length?`${data.title==='对象'?'我们一起吃了':'和'+esc(data.title)+'吃了'} <em>${rows.length}</em> 顿饭`:'这段时间没有聚餐'
  $('#highlights').innerHTML=rows.length?`${people.length?'<span>'+people.length+' 位饭搭子</span>':''}<span>${spots} 家餐厅</span>${albums.length?'<span>'+albums.length+' 张照片</span>':''}`:''
@@ -1509,7 +1677,8 @@ function render(){
  const hasTotal=rows.every(m=>Number.isSafeInteger(m.total))
  const table=$('#sheet')
  $('#copyShares').hidden=!people.length
- $('#tablePanel h2').textContent=people.length?'分摊明细':'聚餐明细'
+ $('#sheetTitle').textContent=people.length?'分摊明细':'聚餐明细'
+ setText('#sheetMeta',rows.length+' 顿'+(hasTotal?' · '+money(sum(rows,m=>m.total)):''))
  const body=rows.map((m,i)=>`<tr data-idx="${i}">
   <td><button type="button" class="shop-btn truncate" title="${esc(m.shop)}">${esc(m.shop)}</button><small>${dateText(m.date).slice(mode==='all'?0:5)} · ${m.count} 人</small></td>
   ${hasTotal?'<td class="money" aria-label="'+money(m.total)+'">'+cash(m.total)+'</td>':''}
@@ -1608,7 +1777,7 @@ $('#largePhoto').ontouchend=e=>{
 }
 function turn(n){if(rows.length>1)select(focus+n,n)}
 window.addEventListener('keydown',e=>{
- if(stream.hidden||!rows.length||!['ArrowRight','ArrowLeft'].includes(e.key)||e.altKey||e.ctrlKey)return
+ if(stream.hidden||!rows.length||recall.open||$('#mealOrbit')||e.defaultPrevented||!['ArrowRight','ArrowLeft'].includes(e.key)||e.altKey||e.ctrlKey)return
  const n=e.key==='ArrowRight'?1:-1
  if(dialog.open)photoStep(n);else turn(n)
 })
@@ -1616,7 +1785,7 @@ $('#viewMode').onclick=()=>{
  const main=$('#main'),on=main.dataset.compact!=='true'
  main.dataset.compact=String(on)
  document.body.classList.toggle('together',on)
- $('#tablePanel').hidden=on||!rows.length
+ $('#tablePanel').hidden=on||!rows.length;foldShares(false)
  $('#showShares').hidden=!on||!rows.length
  $('#showShares').setAttribute('aria-expanded','false')
  $('#showShares').textContent='显示分摊'
@@ -1627,7 +1796,7 @@ $('#viewMode').onclick=()=>{
 }
 $('#showShares').onclick=()=>{
  const show=$('#tablePanel').hidden
- $('#tablePanel').hidden=!show
+ $('#tablePanel').hidden=!show;foldShares(show)
  $('#showShares').textContent=show?'收起分摊':'显示分摊'
  $('#showShares').setAttribute('aria-expanded',String(show))
  if(show)$('#tablePanel').scrollIntoView({block:'nearest',behavior:reduced.matches?'instant':'smooth'})
@@ -1680,8 +1849,9 @@ async function unlock(id,code,direct,pass,refresh=false){
   const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},key,bytes.subarray(12))
   if(attempt!==epoch)return
   const content=JSON.parse(new TextDecoder().decode(clear))
+   const previous=refresh&&data?{mode,offset,first:data.meals[0].date,meal:focus>0?rows[focus]:null,expanded:!$('#sheetFold').inert}:null
   if(refresh){
-   if($('#photoViewer').open)return
+   if($('#photoViewer').open||$('#mealOrbit')||recall.open)return
    reset();attempt=epoch
    form.hidden=false
   }
@@ -1698,9 +1868,8 @@ async function unlock(id,code,direct,pass,refresh=false){
    if(!originals.has(ref.sha))originals.set(ref.sha,URL.createObjectURL(new Blob([raw],{type:ref.type})))
    return originals.get(ref.sha)
   }
-  form.reset();show(content)
-  // Open once after access is granted, never during a background refresh.
-  if(!refresh&&!stream.hidden&&rows.length)launchOrbit.click()
+  form.reset();show(content,previous)
+  // The diary stays in place. Full screen and playback are explicit actions.
   const version=res.headers.get('x-team-version')
   if(pass&&version)teamSession={id,code,version,auth,epoch:attempt}
  }catch{if(attempt===epoch)msg.textContent='日记暂时打不开，请检查网络并刷新重试。'}

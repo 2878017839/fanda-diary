@@ -119,10 +119,18 @@ for(const path of ['editor.js','guest.js']){
  new vm.Script(js)
  assert.ok(js.includes('function orbitGraph(')&&js.includes('launchOrbit.onclick'))
  assert.ok(js.includes('function spotlight(')&&js.includes('聚餐照大图'))
- const startAdapter=js.indexOf('launchOrbit.onclick')
+ const startAdapter=js.indexOf(path==='guest.js'?'function guestMeal(m)':'launchOrbit.onclick')
+ assert.ok(startAdapter>0&&js.indexOf('  visit(id){',startAdapter)>startAdapter)
  const adapter=js.slice(startAdapter,js.indexOf('  visit(id){',startAdapter))
  assert.doesNotMatch(adapter,/\.note\b|\.paid\b|\.fixed\b/)
  if(path==='editor.js')assert.match(adapter,/!m.pics.includes\(key\)/)
- else assert.doesNotMatch(adapter,/readPhoto|\.pics\b|book\.meals/)
+ else {
+  assert.doesNotMatch(adapter,/readPhoto|\.pics\b|book\.meals/)
+  const adapt=vm.runInNewContext(adapter.slice(0,adapter.indexOf('function scopeLabel'))+';guestMeal',{people:['甲','乙','丙']})
+  const meal=adapt({id:1,shop:'甲店',date:'2026-12-30',count:2,images:['first','cover'],cover:1,shares:[['丙',1200],['甲',1100]]})
+  assert.deepEqual(Array.from(meal.members,p=>p.id),[2,0])
+  assert.equal(meal.photo(),'cover')
+  assert.equal(meal.gallery[1](),'first')
+ }
 }
 console.log('PASS repeated visits, same-day instances, identity separation, anonymous meals, 3D projection, transition endpoints and both data adapters')

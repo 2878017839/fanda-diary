@@ -10,7 +10,27 @@ await copyFile(path('.openai/hosting.json'),path('dist/.openai/hosting.json'))
 // Pin each document to its asset revision, retaining the legacy endpoints for open tabs.
 const revision=createHash('sha256').update(worker).update(graph).update(html).update(js).digest('hex').slice(0,16)
 const editorPath='/editor-'+revision+'.js',guestPath='/guest-'+revision+'.js'
-const routes=worker
+// The read-only diary shares the editor's visual components, never its storage or write handlers.
+function section(source,start,end){
+ source=source.replaceAll('\r\n','\n')
+ const a=source.indexOf(start),b=source.indexOf(end,a+start.length)
+ if(a<0||b<0)throw Error('未找到日记组件 '+start)
+ return source.slice(a,b)
+}
+const sharedStyle=section(html,'#journey{display:flex','#journals{order:4')+
+ section(html,'#recall{width:min(970px','</style>')+
+ section(html,'/* Live diary map */','</style>')
+const sharedOrbit=section(html,'<div id="orbStage"','</div>\n  </div>\n  <section class="album')+'</div>'
+const issueMarkup=section(html,'<dialog id="recall"','</dialog>')+'</dialog>'
+const sharedIssue=section(js,'function issueStats(list){','const recall=')+
+ section(js,'async function drawIssue(){',"$('#issueButton').onclick=")
+const guestSource=worker
+ .replace('/* shared diary styles */',()=>sharedStyle)
+ .replace('<!-- shared diary graph -->',()=>sharedOrbit)
+ .replace('<!-- shared monthly poster -->',()=>issueMarkup.replace(/<div class="desk">.*?<\/div>/,''))
+ .replace('/* shared poster renderer */',()=>sharedIssue)
+ .replace('/* shared graph controls */',()=>section(js,'function onGroup(on,count,shared,rotating){','mapView=orbitGraph({meals,scope:orbitLabel()'))
+const routes=guestSource
  .replace("path==='/editor.js'","path==='/editor.js'||path==='"+editorPath+"'")
  .replace("path==='/guest.js'","path==='/guest.js'||path==='"+guestPath+"'")
  .replace('src="/guest.js"','src="'+guestPath+'"')
