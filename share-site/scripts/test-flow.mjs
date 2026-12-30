@@ -58,10 +58,33 @@ assert.deepEqual(filter({ids:[4],shops:['甲']}),[])
 assert.deepEqual(filter({from:dates[2],to:dates[1]}),[])
 assert.match(source,/function renderOrbit\(/)
 assert.doesNotMatch(source,/function enterDiary\(/)
-assert.match(source,/\$\('#memories'\).onclick=[\s\S]*?showOrbit\(diaryRows\(\),orbitLabel\(\),true\)/)
+assert.match(source,/\$\('#memories'\).onclick=[\s\S]*?showOrbit\(diaryRows\(\),orbitLabel\(\),true,selection\)/)
 assert.match(source,/if\(!open&&changes.size\)/)
 assert.match(part('function graphMeal','function diaryRows'),/filter\(k=>k&&!m.pics.includes\(k\)\)/)
 assert.doesNotMatch(part('function graphMeal','function diaryRows'),/\.note|\.paid|\.total/)
+// The inline roster and both replay buttons share the graph selection, independent of the entry form.
+{
+ const controls={},played=[],messages=[]
+ let enabled=false
+ const pick=vm.runInNewContext(part('function graphSelection(){','function syncTimeline(){')+';graphSelection',
+  {active:{key:'p1'},comparing:true,idsOf:()=>[1,2,3],el:()=>({checked:true})})
+ const mapView={toggleGroup(){enabled=!enabled},selection:()=>enabled?pick():null}
+ vm.runInNewContext(part("$('#pickGroup').onclick","function showOrbit(rows,label,autoPlay"),{
+  $:key=>key==='#mealOrbit'?null:(controls[key]??={}),busy:false,mapView,
+  diaryRows:()=>[1],orbitLabel:()=>'本月',showOrbit:(...args)=>played.push(args),
+  notify:msg=>messages.push(msg)
+ })
+ controls['#pickGroup'].onclick()
+ controls['#watch'].onclick()
+ assert.deepEqual(JSON.parse(JSON.stringify(played[0])),[[1],'本月',true,{pick:'p1',ids:[1,2,3],exact:true}])
+ Object.assign(controls['#watch'],{disabled:true,title:'暂无共同饭局'})
+ controls['#memories'].onclick()
+ assert.equal(played.length,1)
+ assert.deepEqual(messages,['暂无共同饭局'])
+ controls['#pickGroup'].onclick()
+ controls['#watch'].onclick()
+ assert.equal(played[1][3],null)
+}
 const guest=await get('/guest.js')
 assert.match(guest,/if\(!refresh&&!stream.hidden&&rows.length\)launchOrbit.click\(\)/)
 assert.match(guest,/landing:'viewer'/)

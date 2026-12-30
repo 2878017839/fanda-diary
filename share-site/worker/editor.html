@@ -782,7 +782,7 @@ body #right .hasOrbit #highlights,body #right .hasOrbit .range button,body #righ
 #right .hasOrbit #highlights{font-size:13px;gap:10px}
 #right .hasOrbit .segment{background:#052029a6;border:1px solid #7bd4c533}
 #right .hasOrbit .segment button.on{color:#12382e}
-#orbStage{position:relative;height:clamp(302px,38vh,462px);margin:-3px -16px 0;min-width:0}
+#orbStage{position:relative;--map-height:clamp(302px,38vh,462px);margin:-3px -16px 0;min-width:0}
 #orbStage>div>div{display:block}
 #orbStage:after{content:'';position:absolute;inset:10px 12px;pointer-events:none;
  background:linear-gradient(#91f3db50 0 0) left top/14px 1px,linear-gradient(#91f3db50 0 0) left top/1px 14px,linear-gradient(#91f3db50 0 0) right bottom/14px 1px,linear-gradient(#91f3db50 0 0) right bottom/1px 14px;background-repeat:no-repeat}
@@ -793,7 +793,13 @@ body #right .hasOrbit #highlights,body #right .hasOrbit .range button,body #righ
 #orbitMeta #watch:hover{background:#b6ffed}
 #orbCaption{flex:1 1 180px;font-weight:500;font-size:13px;line-height:1.45;color:#bbe6e3}
 #orbCaption:before{content:'';display:inline-block;width:6px;height:6px;background:#72ffdf;border-radius:50%;box-shadow:0 0 10px #60ffe0;margin:0 8px 2px 0}
-#fullOrbit .icon{width:16px;height:16px}
+#fullOrbit .icon,#pickGroup .icon{width:16px;height:16px}
+#orbitMeta #pickGroup{color:#a3ffe8;border-color:#69dec859;background:#13404491}
+#orbitMeta #pickGroup[aria-pressed=true]{background:#174947;border-color:#79efd4;color:#c2fff0}
+#orbitMeta #watch:disabled{opacity:.45;cursor:default;box-shadow:none}
+#orbitMeta:has(#pickGroup[aria-pressed=true]) #orbCaption{color:#ffe0a5}
+@media(max-width:500px){#orbitMeta #pickGroup .icon,#orbitMeta #fullOrbit .icon{display:none}#orbitMeta button{flex-grow:1}#orbitMeta #pickGroup,#orbitMeta #watch,#orbitMeta #fullOrbit,#orbitMeta #turnMap{padding-inline:6px}}
+@media(max-width:360px){#orbitMeta #watch .icon{display:none}}
 #issueButton{white-space:nowrap}
 #orbitMeta #turnMap[aria-pressed=true]{border-color:#76e6cb;color:#76e6cb}
 #tablePanel #toggleSheet{display:flex;align-items:center;justify-content:flex-start;gap:10px;flex:1;padding:0;font-size:17px;color:#153c35;background:transparent;text-align:left}
@@ -816,7 +822,7 @@ body #right .hasOrbit #highlights,body #right .hasOrbit .range button,body #righ
  body:not(.together) #entry{order:0}
  body:not(.together) #album{order:1}
  body:not(.together) #tablePanel{order:2}
- #orbStage{height:clamp(285px,38vh,390px)}
+ #orbStage{--map-height:clamp(285px,38vh,390px)}
 }
 @media(max-width:610px){
  body #right .summary.hasOrbit{padding:12px 12px 10px}
@@ -824,7 +830,7 @@ body #right .hasOrbit #highlights,body #right .hasOrbit .range button,body #righ
  .hasOrbit #ribbon,.hasOrbit .glimmers{display:none}
  #right .hasOrbit .filters{max-width:100%;justify-content:space-between;width:100%;gap:3px}
  .filters #issueButton{padding:5px 7px;font-size:12px}
- #orbStage{margin:4px -8px 0;height:300px}
+ #orbStage{margin:4px -8px 0;--map-height:300px}
  #orbitMeta{gap:5px}#orbitMeta button{font-size:12px;padding:5px 9px}
  #right .hasOrbit #headline{font-size:18px}
  #right .hasOrbit #highlights{font-size:12px}
@@ -916,6 +922,7 @@ body #right .hasOrbit #highlights,body #right .hasOrbit .range button,body #righ
    <div id="orbStage" role="region" aria-label="日记页饭搭图谱" hidden></div>
    <div id="orbitMeta" hidden><span id="orbCaption" aria-live="polite"></span>
     <button id="turnMap" aria-pressed="false">旋转</button>
+    <button id="pickGroup" type="button" data-icon="people" aria-pressed="false" aria-controls="orbStage"><span>多人高亮</span></button>
     <button id="fullOrbit" data-icon="orbit">展开图谱</button>
     <button id="watch" data-icon="play">播放回忆</button>
    </div>

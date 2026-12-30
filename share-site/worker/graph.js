@@ -645,6 +645,18 @@ function spaceScene(canvas,nodes,links,onPick){
  .preview .body{display:flex;padding:0;min-height:0}
  .preview .left{width:100%;height:100%}
  .preview canvas{touch-action:pan-y}
+ .preview .body,.preview .left{flex:none;height:auto}
+ .preview #sky{flex:none;width:100%;height:var(--map-height,320px)}
+ .preview #groupBar{order:1;display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:0 16px;padding:9px 0;border-top:1px solid #bcfff321}
+ .preview #roster{gap:5px;flex:1 1 auto;max-height:82px;min-width:0}
+ .preview #groupBar label{font-size:13px;min-height:32px;padding:4px 9px;gap:5px;cursor:pointer;background:#102735;max-width:100%;overflow-wrap:anywhere}
+ .preview #groupBar label:has(:checked){color:#a8ffe8;background:#103e40;border-color:#71efcc88}
+ .preview #groupBar input{height:15px;width:15px}
+ .preview #groupBar .exact{border-color:transparent;background:transparent}
+ .preview .groupTools{gap:5px;font-size:13px}
+ .preview #groupCount{display:none}
+ @media(max-width:550px){.preview #groupBar{margin:0 9px}.preview #groupBar label{font-size:12px;padding-inline:7px}.preview #roster{gap:4px}}
+ @media(prefers-reduced-motion:no-preference){.preview #groupBar:not([hidden]){animation:revealRoster .24s ease-out}@keyframes revealRoster{from{opacity:0;transform:translateY(6px)}}}
  #storyControls{display:flex;gap:7px;align-items:center;justify-content:center;padding:0 6px;margin-bottom:9px;flex-wrap:wrap}
  #storyControls button{font-size:13px;border-radius:10px;min-height:34px;padding:6px 12px;border:1px solid #85cfce30;background:#152638;color:#bce9e7}
  #storyControls button:hover{background:#20445a}
@@ -1287,6 +1299,9 @@ function spaceScene(canvas,nodes,links,onPick){
  el('#adjust').onclick=changeCut
  el('#backGraph').onclick=()=>{finale.close();endFilm()}
  const idsOf=()=>[...picks].map(p=>Number(p.key.slice(7)))
+ function graphSelection(){
+  return {pick:active.key,ids:comparing?idsOf():null,exact:comparing&&el('#exact').checked}
+ }
  function syncTimeline(){
   resetFilm();frameIndex=-1;playingNode=null;pauseFilm()
   frames=(comparing&&comparison?comparison.shared.map(n=>n.rows[0]):meals).slice().sort((a,b)=>a.date.localeCompare(b.date)||a.id-b.id)
@@ -1301,7 +1316,8 @@ function spaceScene(canvas,nodes,links,onPick){
   el('#keepPair').hidden=!options.keep||!options.canSave?.(idsOf())
   el('#namePair').hidden=true
   el('#savedLabel').textContent=''
-  if(options.remember)options.remember({pick:active.key,ids:comparing?idsOf():null,exact:comparing&&el('#exact').checked})
+  if(options.remember)options.remember(graphSelection())
+  if(inline)options.onGroup?.(comparing,picks.size,comparison?.shared.length||0,spinning)
  }
  function pauseFilm(){
   clearTimeout(clock);clock=0
@@ -1393,7 +1409,7 @@ function spaceScene(canvas,nodes,links,onPick){
   if(playingNode&&n.type==='meal'&&shotList(n.rows[0]).length)return viewPhoto(n,n===playingNode?Math.max(0,slide):0)
   if(cut&&playingNode){if(n.type==='meal'){host.close();visit(n.rows[0].id)}return}
   endFilm()
-  if(inline){
+  if(inline&&!comparing){
    if(n!==active)pick(n,false)
    else spotlight(n)
    options.highlight(n)
@@ -1408,6 +1424,7 @@ function spaceScene(canvas,nodes,links,onPick){
   if(!comparison?.lit.has(n))return
   inspected=inspected===n?null:n
   spotlight(inspected)
+  if(inline&&inspected)options.highlight(inspected,true)
   groupDetails()
  }
  function groupDetails(){
@@ -1463,6 +1480,7 @@ function spaceScene(canvas,nodes,links,onPick){
   el('#compare').setAttribute('aria-pressed',String(on))
   el('#compare').textContent=on?'退出多选':'多人高亮'
   el('#route').hidden=on;el('#groupBar').hidden=!on
+  if(inline)cv.setAttribute('aria-label',on?'多人高亮，点击人物选择或取消，点击高亮饭局查看照片':'饭搭关系图，拖动旋转，点击饭局联动相册')
   el('#search').value='';el('#matches').hidden=true
   el('#search').placeholder=on?'搜索饭搭子':'搜人、饭店或日期'
   if(on){
@@ -1667,16 +1685,17 @@ function spaceScene(canvas,nodes,links,onPick){
  host.onclick=e=>e.stopPropagation()
  if(inline){
   el('main').classList.add('preview')
-  root.style.height='100%'
+  host.style.height=root.style.height='auto'
   const cv=el('canvas');cv.dataset.inline='true'
   cv.setAttribute('aria-label','饭搭关系图，拖动旋转，点击饭局联动相册')
   pick(home)
-  let moving=false
   const observer=new IntersectionObserver(entries=>scene.sleep(!entries[0].isIntersecting))
   observer.observe(host)
-  return {rotate(){foldPhoto();moving=!moving;scene.spin(moving);return moving},
-   reset(){moving=false;scene.spin(false);pick(home,false);options.highlight(home)},
-   open(){options.expand(active.key)},
+  return {rotate(){foldPhoto();play(!spinning);return spinning},
+   reset(){play(false);if(comparing)compare(false);pick(home,false);options.highlight(home)},
+   toggleGroup(){compare(!comparing)},
+   selection(){return comparing?graphSelection():null},
+   open(){options.expand(graphSelection())},
    stop(){foldPhoto();photoObserver.disconnect();host.open=false;observer.disconnect();scene.stop();for(const u of urls)URL.revokeObjectURL(u);host.remove()}}
  }
  const old=document.documentElement.style.overflow
@@ -1689,7 +1708,7 @@ function spaceScene(canvas,nodes,links,onPick){
  host.showModal();el('#exit').focus({preventScroll:true});el('#matches').hidden=true
  const initial=options.initial
  pick(all.get(initial?.pick)||home)
- if(initial?.ids?.length&&initial.ids.every(id=>all.has('person:'+id))){
+ if(Array.isArray(initial?.ids)&&initial.ids.every(id=>all.has('person:'+id))){
   compare(true);picks.clear();initial.ids.forEach(id=>picks.add(all.get('person:'+id)))
   el('#exact').checked=!!initial.exact;drawGroup()
  }
