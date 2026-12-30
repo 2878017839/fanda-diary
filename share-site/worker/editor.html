@@ -701,6 +701,68 @@ dialog.owner-login{width:min(390px,92vw)}
 .owner-fields input{width:100%;font-size:17px;margin-top:7px;padding:11px}
 .owner-fields .notice{margin:0}
 </style>
+<style>#billHint{padding:8px;background:#edf5f0;font-size:13px;color:#35574e;border-radius:9px;overflow-wrap:anywhere}
+#billHint button{margin:3px;background:white;min-height:30px;height:auto}
+/* Main navigation and daily shortcuts */
+#journey{display:flex;gap:3px;align-items:center;border:1px solid #dce7df;border-radius:15px;background:#ffffffbc;padding:4px}
+#journey button,#journey #openGraph,#journey #makePost{background:transparent;border:none;border-radius:11px;box-shadow:none;min-height:36px;color:#345c52;font-size:14px;gap:6px;padding:6px 13px;display:inline-flex;align-items:center;white-space:nowrap}
+#journey #openGraph svg{stroke:currentColor}
+#journey button:hover,#journey #openGraph:hover{background:#e3efe8;color:#0a5a47}
+#journey #diary{color:white;background:#0e5345;box-shadow:0 3px 8px #0b5b4524}
+#journey button:disabled{opacity:.46}
+#journey svg{width:17px;height:17px}
+#journey #makePost{display:none}
+header.between{padding:13px 0;gap:12px;flex-wrap:wrap}
+#journals{order:4;flex:1 0 100%}
+#manageMenu{position:relative;z-index:10}
+#manageMenu>summary{cursor:pointer;list-style:none;font-size:14px;padding:10px;color:#2d584c;font-weight:600}
+#manageMenu>summary:after{content:'⌄';margin-left:7px}
+#manageMenu>.tools{position:absolute;right:0;top:100%;width:180px;box-shadow:0 14px 48px #113c3026;background:white;padding:9px;border:1px solid #dae7df;border-radius:16px;display:grid;gap:2px}
+#manageMenu button{justify-content:flex-start;font-size:14px;padding:9px 14px;gap:8px}
+#manageMenu .status{display:none}
+#manageMenu button svg.icon{display:block}
+.together #manageMenu,.together #balance,.together #diary,.together #repeatMeal{display:none!important}
+#cloudBar{font-size:12px;color:#597267;gap:4px;padding-bottom:10px}
+#cloudBar button{font-size:12px;border:0;min-height:26px;padding:3px 8px}
+#cloudBar:not([data-error]) .ghost,#cloudOther{background:none}
+#originalSync:not(:has(button:not([hidden]))){display:none}
+@media(min-width:1100px){
+ header.between{padding:10px 0;row-gap:8px}
+ .page>header #journals{flex:1 0 100%}
+ .page>header:has(#journey){display:grid;grid-template-columns:max-content max-content 1fr;grid-template-rows:auto auto}
+ .page>header #journals{grid-column:1/-1;grid-row:2}
+ .together .page>header:has(#journey){display:flex}
+ #cloudBar{position:relative;margin-top:-2px}
+ .page #entry{gap:10px;padding-block:16px}
+}
+#fastGroups{display:flex;gap:6px;flex-wrap:wrap}
+#fastGroups:empty{display:none}
+#fastGroups span{border-radius:10px;background:#e7f4ee;display:flex;align-items:center}
+#fastGroups button{font-size:13px;padding:4px 8px;min-height:31px;color:#155949}
+#fastGroups button:hover{background:#cee9dc}
+#repeatMeal{margin-left:auto;white-space:nowrap}
+.album-actions{flex-wrap:wrap;gap:6px}
+#recall{width:min(970px,96vw);max-height:94dvh;padding:0;background:#f7f7f0;border:1px solid #e5e7dc;border-radius:23px;color:#183e36;overflow:auto}
+#recall::backdrop{background:#062c27a8;backdrop-filter:blur(9px)}
+#recall .issue{display:grid;grid-template-columns:minmax(0,1.32fr) minmax(285px,1fr);gap:clamp(18px,3vw,38px);padding:clamp(16px,3vw,32px);align-items:center}
+#recall canvas{display:block;width:100%;max-height:81dvh;object-fit:contain;filter:drop-shadow(0 10px 13px #44391a22)}
+#recall .pin{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+#recall .notes{min-width:0;display:grid;gap:12px}
+#recall h2{font:700 clamp(23px,2.4vw,32px)/1.35 "Songti SC",SimSun,serif;letter-spacing:.04em;margin:0}
+#recall .notes p{font-size:14px;line-height:1.75;color:#577068;margin:0;overflow-wrap:anywhere}
+#recall select{max-width:160px}
+#recall .notes button{min-height:40px}
+#recall .notes .actions{display:flex;gap:8px}
+#recall .actions>*{flex:1}
+#recall .desk{border-top:1px solid #d6dfd4;margin-top:5px;padding-top:15px;display:grid;gap:10px}
+#recall .desk button{display:flex;justify-content:space-between;background:white;padding:12px;border-radius:11px;border:1px solid #dae5da}
+#recall .desk small{color:#638076}
+#recall .issuePages{font-size:14px;display:flex;justify-content:space-between;align-items:center;border:1px solid #dce5db;background:#fff;border-radius:12px}
+#recall .issuePages button{min-width:42px}
+#recall #issueNote{font-size:12px}
+@media(max-width:880px){header .brand{flex:auto}header.between{gap:9px}header .top-actions{margin:0 0 0 auto}#journey button,#journey #openGraph{padding:5px 9px}#journey{order:1}header .top-actions{order:2}#manageMenu>summary{padding:7px}#balance{font-size:13px}}
+@media(max-width:720px){#recall .issue{grid-template-columns:1fr}#recall .notes{grid-row:1}#recall .pin{margin:0}#recall .desk{margin:0;padding:0;border:0;display:flex;flex-wrap:wrap}#recall .desk button{flex:1}#recall .desk small{display:none}#recall h2{display:none}#journey{order:3;flex:1 0 100%}#journey button{flex:1;justify-content:center}header h1{font-size:17px}header .brand{flex:0 0 auto}header #viewMode{padding-inline:9px;font-size:13px}header #balance{padding:5px}#manageMenu>summary{font-size:13px}}
+</style>
 </head>
 <body>
 <div class="page">
@@ -712,18 +774,23 @@ dialog.owner-login{width:min(390px,92vw)}
   <button class="journal-tool" id="manageJournals" data-act="manageJournals" data-icon="more" aria-label="管理板块" aria-haspopup="dialog" title="管理板块"><span hidden>更多</span></button>
  </nav>
  <span id="presenting" hidden></span>
+ <nav id="journey" aria-label="主要功能">
+  <button id="diary" data-icon="book" aria-current="page">日记</button>
+  <button id="memories" data-icon="envelope" disabled aria-haspopup="dialog">回忆</button>
+ </nav>
  <div class="flex top-actions">
- <div class="tools">
+ <button id="balance" class="tiny" data-act="accounts" data-icon="receipt">个人对账</button>
+ <details id="manageMenu"><summary>管理</summary><div class="tools">
   <span class="status" title="完整账本保存在当前浏览器。只有手动发布才会上传所选内容，换电脑或清理数据前请先备份。"><i class="dot"></i><span id="status">正在读取账本…</span></span>
-  <button data-act="accounts" data-icon="receipt">个人对账</button>
+
   <button data-act="members" data-icon="people">人员管理</button>
   <button data-act="publish" id="publishDiary" aria-haspopup="dialog" title="按板块发布只读日记">发布</button>
   <button data-act="backup" data-icon="download" title="备份所有日记的记录、照片及凭证">备份</button>
   <button data-act="restore" data-icon="upload" title="用备份恢复本机账本">恢复</button>
   <input type="file" id="backupFile" accept=".json" hidden>
- </div>
+ </div></details>
  <button id="showShares" class="ghost" data-act="shares" aria-controls="tablePanel" aria-expanded="false" hidden>显示分摊</button>
- <button id="makePost" disabled data-act="post" data-icon="envelope" aria-haspopup="dialog">回忆小票</button>
+ <button id="makePost" hidden disabled data-act="post" data-icon="envelope" aria-haspopup="dialog">回忆小票</button>
  <button id="viewMode" class="primary" data-act="view" data-icon="play" aria-pressed="false">一起看</button>
  </div>
 </header>
@@ -752,7 +819,7 @@ dialog.owner-login{width:min(390px,92vw)}
  <div class="roster">
   <div class="between"><div class="flex"><h3>参与人</h3><span id="selectedCount"></span></div><div class="actions"><button class="tiny" data-act="all">全选</button><button class="tiny" data-act="none">清空</button></div></div>
   <div class="add flex"><input id="addName" placeholder="输入姓名，多人用逗号隔开" aria-label="添加人员" maxlength="250"><button data-act="add">＋ 添加</button></div>
-  <div id="diners"></div>
+  <div id="fastGroups"></div><div id="diners"></div>
   <div class="between" id="splitHelp" hidden><small id="tip"></small><button class="tiny" data-act="even" id="even" hidden>恢复平摊</button></div>
  </div>
  <button class="memory-button" data-act="write" data-icon="camera"><span id="draftCaption">添加照片和小记</span><span data-icon="next"></span></button>
@@ -761,7 +828,7 @@ dialog.owner-login{width:min(390px,92vw)}
   <input id="files" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
   <input id="note" maxlength="180" aria-label="个人备注" placeholder="个人备注">
  </div>
- <div id="thumbs" class="thumbs"></div>
+ <div id="thumbs" class="thumbs"></div><div id="billHint" role="status" hidden></div>
  <div id="formError" class="error" hidden role="alert"></div>
  <button id="save" class="primary" data-act="save">保存这顿饭</button>
 </section>
@@ -790,7 +857,7 @@ dialog.owner-login{width:min(390px,92vw)}
    <div id="storyContent" aria-live="polite"></div>
    <div class="between album-actions">
     <div class="flex" id="film"></div>
-    <button data-act="write" id="editStory" class="tiny" data-icon="pen">写小记</button>
+    <button class="tiny" id="repeatMeal" title="只沿用饭店和同桌的人">再吃一次</button><button data-act="write" id="editStory" class="tiny" data-icon="pen">写小记</button>
    </div>
   </div>
  </section>
@@ -907,6 +974,20 @@ dialog.owner-login{width:min(390px,92vw)}
  </div>
 </dialog>
 <dialog id="modal"></dialog>
+<dialog id="recall" aria-label="饭搭月刊">
+ <div class="issue">
+  <canvas id="poster" width="1200" height="1640" aria-label="月刊封面预览"></canvas>
+  <section class="notes">
+   <div class="pin"><select id="issueScope" aria-label="月刊板块"></select><button class="tiny" aria-label="关闭回忆" id="closeRecall" >关闭</button></div>
+   <h2>这月，我们的餐桌</h2>
+   <div class="issuePages"><button id="earlierIssue" aria-label="上一个有记录的月份" data-icon="prev"></button><b id="issueWhen"></b><button id="laterIssue" aria-label="下一个有记录的月份" data-icon="next"></button></div>
+   <p id="issueStory"></p>
+   <div class="actions"><button id="nextCover" class="ghost">换封面</button><button id="saveIssue" class="primary">保存高清月刊</button></div>
+   <p id="issueNote" role="status"></p>
+   <div class="desk"><button id="revisit">回放这个月 <small>按时间看图谱 →</small></button><button id="issueSlip">回忆小票 <small>选餐次、配文字 →</small></button></div>
+  </section>
+ </div>
+</dialog>
 <script src="/editor.js"></script>
 </body>
 </html>
