@@ -1582,7 +1582,9 @@ function spaceScene(canvas,nodes,links,onPick){
   #steps{gap:4px}
   #steps svg{display:none}
   #switch{padding:0 6px}
-  #trail{display:none}
+  #trail{max-width:100%;min-height:28px}
+  #trail button,#trail b{min-height:28px}
+  #trail button{background:#102339}
  }
  @media(max-height:480px){#trail{display:none}#route{padding-top:2px}}
  @media(max-width:800px){
