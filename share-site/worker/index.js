@@ -137,7 +137,7 @@ export default {
       if(path==='/edit'||path==='/edit/')return send(200,editorHTML,'text/html;charset=utf-8')
       if(path==='/editor.js')return send(200,editorJS,'text/javascript;charset=utf-8')
       if(path==='/')return send(200,html,'text/html;charset=utf-8')
-      if(path==='/guest.js')return send(200,guestJS,'text/javascript;charset=utf-8')
+      if(path==='/guest.js')return send(200,graphJS+'\n'+guestJS,'text/javascript;charset=utf-8')
       if(path==='/favicon.ico')return send(204)
     }
     const match=/^\/api\/(open|publish|stop)\/([a-f0-9]{32})$/.exec(path)
@@ -1081,11 +1081,11 @@ const parse=hash=>/^#([a-f0-9]{32})(?:-([A-HJ-NP-Z2-9]{20}))?$/.exec(hash)
 let teamSession=null,checking=false
 async function refreshTeam(){
  const s=teamSession
- if(!s||checking||document.hidden||$('#photoViewer').open||s.epoch!==epoch)return
+ if(!s||checking||document.hidden||$('#mealOrbit')||$('#photoViewer').open||s.epoch!==epoch)return
  checking=true
  try{
   const r=await fetch('/api/open/'+s.id,{method:'POST',headers:{...s.auth,'x-team-version':s.version},credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(15000)})
-  if(teamSession!==s||epoch!==s.epoch||$('#photoViewer').open)return
+  if(teamSession!==s||epoch!==s.epoch||$('#mealOrbit')||$('#photoViewer').open)return
   if(r.status===403||r.status===401){route();$('#msg').textContent=r.status===401?'请重新输入同事密码。':'同事分享已停止。';return}
   if(r.status===205)await unlock(s.id,s.code,false,s.auth['x-team'],true)
  }catch{}finally{checking=false}
@@ -1094,6 +1094,7 @@ setInterval(refreshTeam,45000)
 window.addEventListener('online',refreshTeam)
 document.addEventListener('visibilitychange',refreshTeam)
 function reset(){
+ $('#mealOrbit')?.close()
  teamSession=null
  epoch++
  loadOriginal=null;viewerEpoch++
@@ -1446,6 +1447,29 @@ function show(payload){
  if(!twist)twist=drawEmblem()
  render()
 }
+const launchOrbit=document.createElement('button')
+launchOrbit.type='button'
+launchOrbit.id='openGraph'
+launchOrbit.style.cssText='display:inline-flex;align-items:center;gap:6px;background:#163648aa;color:#ebfffb;border:1px solid #c7fffa55;border-radius:11px;min-height:35px;padding:5px 12px;font-size:14px;white-space:nowrap;cursor:pointer;box-shadow:inset 0 0 16px #60fbef12'
+launchOrbit.innerHTML='<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="#96ffe1" fill="none" stroke-width="1.7"><path d="m6 16 5-9m3 0 4 9M8 18h8"/><circle cx="12" cy="5" r="3"/><circle cx="5" cy="18" r="3"/><circle cx="19" cy="18" r="3"/></svg>饭搭图谱'
+$('.summary .filters').append(launchOrbit)
+launchOrbit.hidden=true
+launchOrbit.onclick=event=>{
+ event.stopPropagation()
+ if(!rows.length||$('#mealOrbit'))return
+ orbitGraph({
+  scope:data.title+' · '+$('#range').textContent,
+  meals:rows.map(m=>{
+   const src=m.images[m.cover]||m.images[0]
+   return {id:m.id,date:m.date,shop:m.shop,count:m.count,members:(m.shares||[]).map(([name])=>({id:name,name})),photo:src?()=>src:null}
+  }),
+  visit(id){
+   const index=rows.findIndex(m=>m.id===id)
+   if(index>=0){select(index);$('#album').scrollIntoView({block:'nearest'})}
+  }
+ })
+}
+
 function render(){
  const first=data.meals[0].date
  const start=new Date(first+'T00:00:00Z'),end=new Date(start)
@@ -1471,6 +1495,7 @@ function render(){
  people=Array.from(new Set(rows.flatMap(m=>(m.shares||[]).map(pair=>pair[0]))))
  if(data.order)people.sort((a,b)=>data.order.indexOf(a)-data.order.indexOf(b))
  albums=rows.flatMap(m=>m.images.map((src,i)=>({src,m,i})))
+ launchOrbit.hidden=!rows.length
  const spots=new Set(rows.map(m=>m.shop)).size
  $('#headline').innerHTML=rows.length?`${data.title==='对象'?'我们一起吃了':'和'+esc(data.title)+'吃了'} <em>${rows.length}</em> 顿饭`:'这段时间没有聚餐'
  $('#highlights').innerHTML=rows.length?`${people.length?'<span>'+people.length+' 位饭搭子</span>':''}<span>${spots} 家餐厅</span>${albums.length?'<span>'+albums.length+' 张照片</span>':''}`:''

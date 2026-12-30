@@ -2,7 +2,13 @@
 import {readFile,writeFile} from 'node:fs/promises'
 const file=path=>new URL(path,import.meta.url)
 const read=path=>readFile(file(path),'utf8')
-const desktop=(await read('../../交付/饭搭账本.html')).replace(/<meta name="fanda-personal" content="[a-f0-9]{32}">\r?\n/,'')
+const source='../../交付/饭搭账本.html'
+const original=await read(source)
+const graph=(await read('../worker/graph.js')).trim()
+const page=original.replace(/(\/\/ FANDA_GRAPH_BEGIN\r?\n)[\s\S]*?(\/\/ FANDA_GRAPH_END)/,(_,start,end)=>start+graph+'\n'+end)
+if(!page.includes(graph))throw Error('未找到饭搭图谱的嵌入位置')
+if(page!==original)await writeFile(file(source),page)
+const desktop=page.replace(/<meta name="fanda-personal" content="[a-f0-9]{32}">\r?\n/,'').replaceAll('\r\n','\n')
 if(desktop.includes('<meta name="fanda-personal"'))throw Error('禁止发布个人配置')
 const parts=desktop.split(/<script>|<\/script>/)
 if(parts.length!==3)throw Error('请检查账本脚本结构')

@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict'
+import vm from 'node:vm'
+import {readFile} from 'node:fs/promises'
+import worker from '../dist/server/index.js'
+
+const source=await readFile(new URL('../worker/graph.js',import.meta.url),'utf8')
+const piece=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b))
+const functions=piece('function model(records)','const {all,links}=model')+piece('function arrange','function spaceScene')
+const {model,arrange,rotate,swivel}=vm.runInNewContext(functions+';({model,arrange,rotate,swivel})',{colors:{},paths:{},Path2D:class{}})
+const member=id=>({id,name:'同名'})
+const records=[{id:1,date:'2026-04-11',shop:'甲',members:[member(1),member(2)]},
+ {id:2,date:'2026-04-11',shop:'甲',members:[member(1)]},{id:3,date:'2026-04-12',shop:'乙',members:[]}]
+const {all,links}=model(records)
+assert.equal(all.size,7)
+assert.equal(links.length,6)
+assert.equal(all.get('shop:甲').rows.length,2)
+assert.equal(all.get('person:2').rows.length,1)
+assert.notEqual(records[0].node.label,records[1].node.label)
+for(const focus of all.values()){
+ const positions=arrange([...all.values()],links,focus)
+ assert.equal(positions.size,all.size)
+ assert.equal(Math.hypot(...positions.get(focus)),0)
+ for(const v of positions.values()){
+  const rotated=rotate(v,1.2,.93)
+  assert.ok(Math.abs(Math.hypot(...rotated)-Math.hypot(...v))<1e-6)
+  for(const t of [0,.25,.5,.75,1]){
+   const a=swivel(v,rotated,t)
+   assert.ok(a.every(Number.isFinite))
+   if(t===0||t===1)assert.ok(a.every((x,i)=>Math.abs(x-(t?rotated:v)[i])<1e-8))
+  }
+ }
+}
+for(const path of ['editor.js','guest.js']){
+ const js=await (await worker.fetch(new Request('https://example.test/'+path),{})).text()
+ new vm.Script(js)
+ assert.ok(js.includes('function orbitGraph(')&&js.includes('launchOrbit.onclick'))
+ const adapter=js.slice(js.indexOf('launchOrbit.onclick'),js.indexOf('launchOrbit.onclick')+800)
+ assert.doesNotMatch(adapter,/\.note\b|\.paid\b|\.fixed\b/)
+ if(path==='editor.js')assert.match(adapter,/!m.pics.includes\(key\)/)
+ else assert.doesNotMatch(adapter,/readPhoto|\.pics\b|book\.meals/)
+}
+console.log('PASS repeated visits, same-day instances, identity separation, anonymous meals, 3D projection, transition endpoints and both data adapters')
