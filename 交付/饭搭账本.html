@@ -3884,7 +3884,7 @@ function spaceScene(canvas,nodes,links,onPick){
   el('#compare').setAttribute('aria-pressed',String(on))
   el('#compare').textContent=on?'退出多选':'多人高亮'
   el('#route').hidden=on;el('#groupBar').hidden=!on
-  if(inline)cv.setAttribute('aria-label',on?'多人高亮，点击人物选择或取消，点击高亮饭局查看照片':'饭搭关系图，拖动旋转，点击饭局联动相册')
+  if(inline)el('canvas').setAttribute('aria-label',on?'多人高亮，点击人物选择或取消，点击高亮饭局查看照片':'饭搭关系图，拖动旋转，点击饭局联动相册')
   el('#search').value='';el('#matches').hidden=true
   el('#search').placeholder=on?'搜索饭搭子':'搜人、饭店或日期'
   if(on){
