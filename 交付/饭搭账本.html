@@ -2568,6 +2568,23 @@ function rotate([x,y,z],yaw,pitch){
 }
 
 
+// Reserve the middle for the full photograph. Attendees flank it, other meals stay accessible.
+function portraitSlots(nodes,meal){
+ const diners=nodes.filter(n=>n.type==='person'&&meal.rows[0].people.includes(n))
+ const rest=nodes.filter(n=>n!==meal&&!diners.includes(n))
+ const slots=new Map([[meal,[.5,.5]]])
+ diners.forEach((n,i)=>{
+  const rows=i%2?Math.floor(diners.length/2):Math.ceil(diners.length/2)
+  const y=rows===1?.5:.28+.44*Math.floor(i/2)/(rows-1)
+  slots.set(n,[i%2?.863:.137,y])
+ })
+ rest.forEach((n,i)=>{
+  const count=i%2?Math.floor(rest.length/2):Math.ceil(rest.length/2)
+  const u=.06+.88*(Math.floor(i/2)+.5)/count
+  slots.set(n,[i%2?u<.5?u*.72:1-(1-u)*.72:u,i%2?.92:.075])
+ })
+ return slots
+}
 function spaceScene(canvas,nodes,links,onPick){
  const ctx=canvas.getContext('2d'),tau=2*Math.PI,clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
  const reduced=matchMedia('(prefers-reduced-motion:reduce)')
@@ -2584,6 +2601,15 @@ function spaceScene(canvas,nodes,links,onPick){
  const observer=new ResizeObserver(resize)
  observer.observe(canvas);resize()
  let route=[],lit=new Set(),diners=new Set(),pulse=0
+ let portrait=null,slots,retreat=null,started=0
+ function framePhoto(node){
+  if(portrait===node)return
+  retreat=node||reduced.matches?null:new Map(nodes.map(n=>[n,[n.x,n.y,n.r]]))
+  portrait=node
+  slots=node?portraitSlots(nodes,node):null
+  started=performance.now()
+  hover=null;redraw()
+ }
  let group=null
  const primary=n=>n===selected||!!group?.members.includes(n)
  function focus(node,visibleNodes,edges,path,comparison=null){
@@ -2645,17 +2671,21 @@ function spaceScene(canvas,nodes,links,onPick){
   ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.quadraticCurveTo(x,y,b.x,b.y)
   const atTable=direct&&selected.type==='meal'
   ctx.strokeStyle=g
-  if(!group){
+  if(portrait){
+   const belongs=b===portrait
+   ctx.globalAlpha=belongs?.95:hot?.6:.085
+   ctx.lineWidth=belongs?1.9:.9;ctx.stroke()
+  }else if(!group){
    ctx.globalAlpha=hot?.99:atTable?.8:route.length>1?(direct?.28:.12):direct?.72:hover?.09:.19+.36*a.affinity
    ctx.lineWidth=hot?2:atTable?1.9:direct?1.35:.75+a.affinity*1.05;ctx.stroke()
   }
-  if(group){
+  if(group&&!portrait){
    ctx.globalAlpha=shared?(hot?1:.8):.065
    ctx.lineWidth=shared?2:1
    if(shared){ctx.globalAlpha=.12;ctx.lineWidth=7;ctx.stroke();ctx.globalAlpha=hot?1:.82;ctx.lineWidth=2}
    ctx.stroke()
   }
-  if((group?shared:(direct&&route.length<2||hot))&&!reduced.matches){
+  if((portrait?b===portrait:group?shared:(direct&&route.length<2||hot))&&!reduced.matches){
    const t=(elapsed*.00023+i*.382)%1,u=1-t
    const px=a.x*u*u+2*x*t*u+b.x*t*t,py=a.y*u*u+2*y*t*u+b.y*t*t
    halo(px,py,9,a.color,'cc');circle(px,py,1.9);ctx.fillStyle='#ffffff';ctx.fill()
@@ -2693,7 +2723,7 @@ function spaceScene(canvas,nodes,links,onPick){
   if(!reduced.matches)elapsed+=dt
   const t=reduced.matches||transition<0?1:clamp((time-transition)/820,0,1)
   if(!drag){
-   yaw+=dt*(vx+(spin?.00026:0));pitch=clamp(pitch+dt*vy,-1.34,1.34)
+   if(!portrait){yaw+=dt*(vx+(spin?.00026:0));pitch=clamp(pitch+dt*vy,-1.34,1.34)}
    vx*=Math.exp(-dt/240);vy*=Math.exp(-dt/240)
   }
   zoom=reduced.matches?goal:zoom+(goal-zoom)*(1-Math.exp(-dt/82))
@@ -2731,11 +2761,26 @@ function spaceScene(canvas,nodes,links,onPick){
    ctx.setLineDash(factor===1.08?[1,8]:[3,6]);ctx.strokeStyle='#8acce330';ctx.stroke()
   }
   ctx.restore()
+  const photoProgress=reduced.matches?1:1-Math.pow(1-clamp((time-started)/440,0,1),3)
+  if(photoProgress>=1)retreat=null
   for(const n of nodes){
    n.world=t===1?targets.get(n):swivel(from.get(n),targets.get(n),t)
    const [x,y,z]=rotate(n.world,yaw,pitch),s=1/(1-z*.3)
    n.x=cx+x*s*rx;n.y=cy+y*s*ry;n.z=z
    n.r=(primary(n)?(group?Math.max(15,Math.min(34,56/Math.sqrt(group.members.length))):40):n===hover?29:group&&!lit.has(n)?14:n.image?25:19)*unit*s
+   if(portrait){
+    const [u,v]=slots.get(n)
+    n.x+=(width*u-n.x)*photoProgress;n.y+=(height*v-n.y)*photoProgress
+    if(n!==portrait){
+     const attendee=portrait.rows[0].people.includes(n)
+     const r=attendee?clamp(width/34,14,24):clamp(height*.045,8,18)
+     n.r+=(r-n.r)*photoProgress
+    }
+   }
+   if(retreat?.has(n)){
+    const [a,b,r]=retreat.get(n),mix=1-photoProgress
+    n.x+=(a-n.x)*mix;n.y+=(b-n.y)*mix;n.r+=(r-n.r)*mix
+   }
    if(t<1||drag||Math.abs(vx)+Math.abs(vy)>.00025)n.trail.push([n.x,n.y,time])
    while(n.trail.length&&time-n.trail[0][2]>145)n.trail.shift()
    if(n.trail.length>1){
@@ -2754,7 +2799,7 @@ function spaceScene(canvas,nodes,links,onPick){
    thread(a,b,i)
   }
   for(const n of order)if(n!==selected&&!lit.has(n)){
-   ctx.globalAlpha=group&&n!==hover?.28:tracing&&n!==hover&&!diners.has(n)?.56:1;bead(n);ctx.globalAlpha=1
+   ctx.globalAlpha=portrait&&portrait.rows[0].people.includes(n)?1:group&&n!==hover?.28:tracing&&n!==hover&&!diners.has(n)?.56:1;bead(n);ctx.globalAlpha=1
   }
   for(let i=1;i<route.length;i++)trace(route[i-1],route[i],i-1)
   for(const n of group?group.shared:route)if(n!==selected){
@@ -2768,6 +2813,7 @@ function spaceScene(canvas,nodes,links,onPick){
   const sequence=[...new Set([selected,...(group?.members||[]),hover,...(group?group.shared:route),...diners,...order.reverse()].filter(Boolean))]
   for(const n of sequence){
    n.box=null
+   if(portrait&&(n===portrait||(!portrait.rows[0].people.includes(n)&&n!==hover)))continue
    const active=primary(n),hot=n===hover,size=active?16:hot?14:width<500?12:14
    if(group&&!lit.has(n)&&!hot&&n.type==='meal')continue
    ctx.font=(active||hot?'bold ':'500 ')+size+'px "Microsoft YaHei",sans-serif'
@@ -2820,6 +2866,7 @@ function spaceScene(canvas,nodes,links,onPick){
   if(e.pointerId!==drag.id)return
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y,dt=Math.max(9,e.timeStamp-drag.time)
   const f=3.8/Math.max(300,Math.min(width,height))
+  if(portrait&&drag.dist+Math.hypot(dx,dy)>=5)foldPhoto()
   drag.dist+=Math.hypot(dx,dy);drag.x=e.clientX;drag.y=e.clientY;drag.time=e.timeStamp
   yaw+=dx*f;pitch=clamp(pitch-dy*f,-1.34,1.34)
   vx=clamp(dx*f/dt,-.005,.005);vy=clamp(-dy*f/dt,-.004,.004);hover=null;redraw()
@@ -2828,12 +2875,15 @@ function spaceScene(canvas,nodes,links,onPick){
   if(!drag||e.pointerId!==drag.id)return
   if(reduced.matches||e.timeStamp-drag.time>75||drag.dist<5)vx=vy=0
   const n=drag.dist<5&&e.type==='pointerup'&&hit(e)
-  drag=null;canvas.style.cursor='grab';if(n)onPick(n);redraw()
+  drag=null;canvas.style.cursor='grab'
+  if(n)onPick(n)
+  else if(portrait&&e.type==='pointerup')foldPhoto()
+  redraw()
  }
  canvas.onpointerleave=()=>{hover=null;redraw()}
- function scale(d){goal=clamp(goal*d,.56,2.6);redraw()}
+ function scale(d){if(portrait)foldPhoto();goal=clamp(goal*d,.56,2.6);redraw()}
  canvas.onwheel=e=>{if(canvas.dataset?.inline&&!e.ctrlKey)return;e.preventDefault();scale(Math.exp(-clamp(e.deltaY,-100,100)*.0018))}
- return {focus,scale,redraw,sleep(value){asleep=value;if(!value)redraw()},spin(v){spin=v;redraw()},turn(x,y){yaw+=x;pitch=clamp(pitch+y,-1.34,1.34);redraw()},
+ return {focus,framePhoto,scale,redraw,sleep(value){asleep=value;if(!value)redraw()},spin(v){spin=v;redraw()},turn(x,y){if(portrait)foldPhoto();yaw+=x;pitch=clamp(pitch+y,-1.34,1.34);redraw()},
   stop(){disposed=true;observer.disconnect();cancelAnimationFrame(frame)}}
 }
 
@@ -3046,6 +3096,34 @@ function spaceScene(canvas,nodes,links,onPick){
  }
  @media(max-width:480px){dialog{padding:18px 15px}.dialogFoot{bottom:-18px}#applyFilter{padding-inline:10px}.dates input{padding-inline:5px;font-size:12px}}
  @media(max-height:630px){#storyControls small{display:none}.body:has(.recalling){grid-template-rows:minmax(0,1fr)}aside.recalling{justify-content:flex-start}}
+ /* The focus card sits over the graph, without cropping the edges of a group photo. */
+ #sky{flex:1;position:relative;min-height:0;isolation:isolate}
+ #sky:has(#lens:not([hidden])) canvas:focus{outline:none}
+ #sky canvas{display:block;height:100%;width:100%;position:absolute;inset:0}
+ #lens{position:absolute;left:50%;top:47%;translate:-50% -50%;max-width:58%;color:#ffedc9;filter:drop-shadow(0 12px 20px #010916aa)}
+ #lensImage{position:relative;margin:auto;min-width:0;min-height:0;padding:3px;background:linear-gradient(132deg,#ffedbc,#b49761 45%,#7edccd 95%);border-radius:14px;box-shadow:0 0 0 4px #fcd98715,0 0 34px #ffd2782e;cursor:zoom-in}
+ #lensImage img{min-width:0;display:block;width:100%;height:100%;object-fit:contain;border-radius:11px;background:#0b1824}
+ .photoTool{border:1px solid #ffffff45;min-height:30px;min-width:30px;background:#081727d9;border-radius:50%;color:white;box-shadow:0 1px 7px #02081150}
+ .photoTool:not(:disabled):hover{background:#143f4a;color:#adffec}
+ #foldPhoto{position:absolute;right:-12px;top:-11px}
+ #lensImage span{position:absolute;right:8px;bottom:8px;display:grid;place-items:center;pointer-events:none}
+ #lensLabel{max-width:100%;position:absolute;left:50%;translate:-50% 0;top:calc(100% + 7px);width:max-content;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:23px;padding:0 9px;font-size:13px;font-weight:600;letter-spacing:.03em;border-radius:8px;background:#091623e8}
+ #lensSwitch{position:absolute;top:50%;left:-38px;right:-38px;translate:0 -50%;display:flex;justify-content:space-between;pointer-events:none}
+ #lensSwitch button{pointer-events:auto}
+ .prevShot svg{rotate:180deg}
+ #photo{cursor:zoom-in;object-fit:contain}
+ main:has(#lens:not([hidden])) aside:not(.recalling) #photo{display:none}
+ #cinema{padding:0;overflow:hidden;background:#06111df7;width:fit-content;max-width:96vw;max-height:96dvh;border:1px solid #97cbcb4f;border-radius:16px;box-shadow:0 25px 90px #000a}
+ #cinema::backdrop{background:#010711dd;backdrop-filter:blur(10px)}
+ #cinema[open]{display:flex;flex-direction:column}
+ #bigPhoto{display:block;max-width:94vw;max-height:calc(94dvh - 64px);width:auto;height:auto;object-fit:contain;margin:auto}
+ #cinema nav{display:flex;align-items:center;gap:8px;padding:9px 12px;max-width:94vw;min-height:54px;justify-content:center}
+ #cinema nav span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:14px}
+ #cinema button{min-height:34px;min-width:34px}
+ #cinema .closeShot{position:absolute;right:10px;top:10px}
+ #cinema #filmCount{font-size:12px;color:#9bf2db;flex:none}
+ #shotStatus{position:absolute;background:#061522de;font-size:13px;border-radius:8px;top:50%;left:50%;translate:-50% -50%;padding:6px 10px;width:max-content;pointer-events:none}
+ @media(max-width:500px){#lens{max-width:63%}#lensLabel{font-size:12px}#cinema nav{gap:5px;padding:6px}}
  </style>
  <main>
   <header><div class="brand">${icon('graph')}</div><h1>饭搭图谱</h1><span id="scope"></span>
@@ -3065,7 +3143,15 @@ function spaceScene(canvas,nodes,links,onPick){
     </div>
    </div>
    <nav id="route" aria-label="本次跳转关系" aria-live="polite"><div id="steps"></div><button id="switch" hidden></button></nav>
-   <canvas tabindex="0" aria-label="关系图，方向键旋转，搜索可定位节点"></canvas>
+       <div id="sky">
+    <canvas tabindex="0" aria-label="关系图，方向键旋转，搜索可定位节点"></canvas>
+    <div id="lens" hidden>
+     <button id="lensImage" aria-label="放大这顿的聚餐照" title="查看大图"><img alt=""><span class="photoTool"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M9 20H4v-5m11 5h5v-5"/></svg></span></button>
+     <div id="lensSwitch"><button class="photoTool prevShot" aria-label="上一张聚餐照">${icon('right')}</button><button class="photoTool nextShot" aria-label="下一张聚餐照">${icon('right')}</button></div>
+     <button id="foldPhoto" class="photoTool" title="收起照片" aria-label="收起照片">${icon('close')}</button>
+     <div id="lensLabel" aria-live="polite"></div>
+    </div>
+   </div>
    <div id="film"><button id="replay">时光回放</button><input type="range" min="0" id="moment" aria-label="回放进度"><span id="dateMark"></span><button id="endFilm" hidden>返回图谱</button></div>
    <div id="storyControls"><button id="newCut">自定义回忆</button><button id="jumpEnd" hidden>小结与分享</button></div>
    <footer><nav id="trail" aria-label="浏览足迹" hidden></nav><p>拖动旋转　·　滚轮缩放　·　点击节点查看跳转关系</p><div class="tools">
@@ -3075,12 +3161,18 @@ function spaceScene(canvas,nodes,links,onPick){
    <button id="reset" title="回到初始视角" aria-label="回到初始视角">${icon('reset')}</button>
    <button id="spin" aria-pressed="false">${icon('play')}自动旋转</button></div></footer>
   </section>
-  <aside><div id="summary" aria-live="polite"><img id="photo" alt="聚餐封面" hidden><div id="missing" hidden></div><div class="eyebrow"></div><h2></h2><p id="sub"></p></div>
+  <aside><div id="summary" aria-live="polite"><img id="photo" alt="聚餐封面" tabindex="0" title="点击查看大图" hidden><div id="missing" hidden></div><div class="eyebrow"></div><h2></h2><p id="sub"></p></div>
    <div id="photoSteps" hidden></div><button id="visit">回到这顿饭</button>
    <div id="toolsPair" hidden><button id="keepPair">收藏组合</button><button id="postPair">专属小票</button></div><form id="namePair" hidden><input id="groupName" placeholder="给组合取个名字" aria-label="组合名称" maxlength="14" required><button>保存</button></form><span role="status" id="savedLabel"></span>
    <h3 id="kin"></h3><div id="tags"></div><h3 id="rows"></h3><div id="items"></div>
   </aside></div>
  </main>
+<dialog id="cinema" aria-label="聚餐照大图">
+ <img id="bigPhoto" alt="">
+ <button class="photoTool closeShot" aria-label="关闭大图">${icon('close')}</button>
+ <nav><button class="photoTool prevShot" aria-label="上一张聚餐照">${icon('right')}</button><span id="shotTitle"></span><span id="filmCount" aria-live="polite"></span><button class="photoTool nextShot" aria-label="下一张聚餐照">${icon('right')}</button></nav>
+ <span id="shotStatus" role="status" hidden></span>
+</dialog>
 <dialog id="filtersBox" aria-label="自定义回忆">
  <div class="dialogTitle"><h2>自定义回忆</h2><button id="cancelFilter" aria-label="关闭筛选">${icon('close')}</button></div>
  <p>只回放所选人员都在场的饭局。未勾选的条件不限。</p>
@@ -3097,6 +3189,125 @@ function spaceScene(canvas,nodes,links,onPick){
  <div class="again"><button id="again">再看一次</button><button id="adjust">重新筛选</button><button id="backGraph">回到图谱</button></div>
 </dialog>`
 
+ // The selected meal owns its own images, even if several meals have the same date.
+ const lens=el('#lens'),small=el('#lensImage img'),cinema=el('#cinema'),big=el('#bigPhoto')
+ const shotList=m=>m.gallery?.length?m.gallery:m.photo?[m.photo]:[]
+ let shotNode=null,shotIndex=0,shotToken=0,shotURL='',direct=false
+ function forgetShot(){
+  ++shotToken
+  if(shotURL)URL.revokeObjectURL(shotURL)
+  shotURL=''
+  big.removeAttribute('src');small.removeAttribute('src')
+  el('#shotStatus').hidden=true
+ }
+ function foldPhoto(){
+  if(cinema.open)cinema.close()
+  forgetShot();shotNode=null;direct=false
+  lens.hidden=true;scene?.framePhoto(null)
+ }
+ function sizeLens(){
+  if(lens.hidden||!small.naturalWidth)return
+  const w=el('#sky').clientWidth,h=el('#sky').clientHeight
+  const factor=Math.min(w*(w<500?.57:.55)/small.naturalWidth,h*.61/small.naturalHeight,490/small.naturalWidth)
+  const b=el('#lensImage')
+  b.style.width=Math.round(small.naturalWidth*factor+6)+'px'
+  b.style.height=Math.round(small.naturalHeight*factor+6)+'px'
+  lens.style.width=Math.max(Math.min(154,w*.52),Math.round(small.naturalWidth*factor+6))+'px'
+ }
+ const photoObserver=new ResizeObserver(sizeLens)
+ photoObserver.observe(el('#sky'))
+ small.onload=sizeLens
+ function labelShot(){
+  const n=shotNode,total=shotList(n.rows[0]).length
+  const count=total>1?(shotIndex+1)+' / '+total:''
+  el('#lensLabel').textContent=n.label+(count?'  ·  '+count:'')
+  el('#shotTitle').textContent=n.title
+  el('#filmCount').textContent=count
+  small.alt=big.alt=n.title+' · 聚餐照 '+(shotIndex+1)
+  el('#lensSwitch').hidden=total<2
+  el('#cinema .nextShot').hidden=el('#cinema .prevShot').hidden=total<2
+ }
+ function flourish(target,from){
+  if(quiet)return
+  target.getAnimations().forEach(a=>a.cancel())
+  target.animate([{opacity:.1,transform:from},{opacity:1,transform:'none'}],
+   {duration:400,easing:'cubic-bezier(.2,.8,.2,1.07)'})
+ }
+ function revealLens(n,src){
+  small.src=src;lens.hidden=false;labelShot()
+  scene.framePhoto(n)
+  const dx=(n.x||0)-el('#sky').clientWidth/2,dy=(n.y||0)-el('#sky').clientHeight/2
+  flourish(lens,'translate('+dx+'px,'+dy+'px) perspective(700px) rotateY(-28deg) rotate(-6deg) scale(.16)')
+ }
+ async function loadShot(index,step=0){
+  const token=++shotToken,n=shotNode,load=shotList(n.rows[0])[index]
+  let local=''
+  const status=el('#shotStatus')
+  status.hidden=true
+  try{
+   const src=await load()
+   if(token!==shotToken||!host.open)return
+   const image=new Image()
+   image.src=src instanceof Blob?(local=URL.createObjectURL(src)):src
+   await image.decode()
+   if(token!==shotToken||!host.open)return
+   if(shotURL)URL.revokeObjectURL(shotURL)
+   shotURL=local;local=''
+   shotIndex=index
+   if(!direct&&lens.hidden)revealLens(n,image.src)
+   else small.src=image.src
+   if(cinema.open)big.src=image.src
+   labelShot()
+   if(step)flourish(cinema.open?big:small,'perspective(700px) translateX('+step*18+'px) rotateY('+step*18+'deg) scale(.96)')
+  }catch{
+   if(token!==shotToken)return
+   if(cinema.open){status.textContent='这张照片暂时无法读取';status.hidden=false}
+   else if(!lens.hidden)el('#lensLabel').textContent='这张照片暂时无法读取'
+   else if(!direct&&n.image?.naturalWidth)revealLens(n,n.image.src)
+  }finally{if(local)URL.revokeObjectURL(local)}
+ }
+ function spotlight(n){
+  foldPhoto()
+  if(!n||n.type!=='meal'||!shotList(n.rows[0]).length)return
+  cancelIntro();shotNode=n;shotIndex=0
+  el('canvas').focus({preventScroll:true})
+  if(n.image?.naturalWidth)revealLens(n,n.image.src)
+  loadShot(0)
+ }
+ function viewPhoto(n,index=0){
+  if(!n||n.type!=='meal'||!shotList(n.rows[0]).length)return
+  if(playingNode)pauseFilm()
+  if(shotNode!==n||lens.hidden){
+   foldPhoto();direct=true;shotNode=n;shotIndex=index
+   const preview=playingNode===n?el('#photo').src:n.image?.src
+   if(preview)big.src=preview
+   loadShot(index)
+  }else big.src=small.src
+  labelShot();cinema.showModal()
+  flourish(cinema,'perspective(900px) rotateX(7deg) scale(.79)')
+ }
+ function turnShot(step){
+  if(!shotNode)return
+  const total=shotList(shotNode.rows[0]).length
+  if(total>1)loadShot((shotIndex+step+total)%total,step)
+ }
+ el('#foldPhoto').onclick=foldPhoto
+ el('#lensImage').onclick=()=>viewPhoto(shotNode)
+ el('#photo').onclick=()=>viewPhoto(playingNode||(comparing?inspected:active),playingNode?slide:0)
+ el('#photo').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el('#photo').click()}}
+ el('#cinema .closeShot').onclick=()=>cinema.close()
+ cinema.onclick=e=>{if(e.target===cinema||e.target===big)cinema.close()}
+ cinema.onclose=()=>{if(direct&&!cinema.open)foldPhoto()}
+ for(const box of [cinema,lens]){
+  box.querySelector('.prevShot').onclick=()=>turnShot(-1)
+  box.querySelector('.nextShot').onclick=()=>turnShot(1)
+  box.onkeydown=e=>{
+   if(box===cinema)e.stopPropagation()
+   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+    e.stopPropagation();e.preventDefault();turnShot(e.key==='ArrowLeft'?-1:1)
+   }
+  }
+ }
  const urls=[],history=[]
  let active,scene,spinning=false,comparing=false,comparison=null,inspected=null
  const people=list.filter(n=>n.type==='person')
@@ -3225,7 +3436,7 @@ function spaceScene(canvas,nodes,links,onPick){
   el('#missing').hidden=true;el('aside').classList.remove('recalling')
  }
  function resetFilm(){
-  cut=null;clearSlides()
+  foldPhoto();cut=null;clearSlides()
   el('#scope').textContent=scope
   totals(people.length,meals.length)
   el('#compare').disabled=!people.length
@@ -3236,7 +3447,7 @@ function spaceScene(canvas,nodes,links,onPick){
  function photoRoll(m){
   clearSlides()
   const seq=slideEpoch,box=el('#photoSteps'),photo=el('#photo')
-  const sources=m.gallery?.length?m.gallery:m.photo?[m.photo]:[]
+  const sources=shotList(m)
   el('aside').classList.add('recalling')
   photo.hidden=true;photo.removeAttribute('src')
   el('#missing').hidden=false
@@ -3390,7 +3601,7 @@ function spaceScene(canvas,nodes,links,onPick){
  function showFrame(index){
   const m=frames[index]
   if(!m)return
-  frameIndex=index;playingNode=m.node
+  foldPhoto();frameIndex=index;playingNode=m.node
   const subset=frames.slice(Math.max(0,index-43),index+1)
   const shown=new Set(subset.flatMap(item=>[item.node,...item.people]))
   const edges=subset.flatMap(item=>item.people.map(person=>[person,item.node]))
@@ -3465,10 +3676,12 @@ function spaceScene(canvas,nodes,links,onPick){
  presetButtons()
  let via=0
  function choose(n){
+  if(playingNode&&n.type==='meal'&&shotList(n.rows[0]).length)return viewPhoto(n,n===playingNode?slide:0)
   if(cut&&playingNode){if(n.type==='meal'){host.close();visit(n.rows[0].id)}return}
   endFilm()
   if(inline){
    if(n!==active)pick(n,false)
+   else spotlight(n)
    options.highlight(n)
    return
   }
@@ -3480,6 +3693,7 @@ function spaceScene(canvas,nodes,links,onPick){
   }
   if(!comparison?.lit.has(n))return
   inspected=inspected===n?null:n
+  spotlight(inspected)
   groupDetails()
  }
  function groupDetails(){
@@ -3614,7 +3828,7 @@ function spaceScene(canvas,nodes,links,onPick){
   steps.scrollLeft=steps.scrollWidth
  }
  function pick(n,save=true,choice=0){
-  if(save&&active===n)return
+  if(save&&active===n)return spotlight(n)
   if(active&&save)history.push({node:active,choice:via})
   active=n;syncTimeline();el("#tags").hidden=false
   const {path,options}=connect(history.at(-1)?.node,n)
@@ -3630,6 +3844,7 @@ function spaceScene(canvas,nodes,links,onPick){
   el('.relation').textContent=(visible.size<list.length?'显示 '+visible.size+' / '+list.length+' 个节点 · ':'')+drawLinks.length+' 条关系'
   scene??=spaceScene(el('canvas'),[...visible],drawLinks,choose)
   scene.spin(spinning);scene.focus(n,[...visible],drawLinks,path.slice(-44));side()
+  if(n.type==='meal')spotlight(n)
   el('aside').scrollTop=0
   if(!inline&&!matchMedia('(prefers-reduced-motion:reduce)').matches)el('aside').animate([{opacity:.55,transform:'translateY(6px)'},{opacity:1,transform:'none'}],{duration:280})
   loadThumbs([n,...visible])
@@ -3685,6 +3900,7 @@ function spaceScene(canvas,nodes,links,onPick){
   }
  }
  function play(value){
+  if(value)foldPhoto()
   spinning=value;scene.spin(value)
   el('#spin').setAttribute('aria-pressed',String(value))
   el('#spin').innerHTML=value?icon('pause')+'暂停旋转':icon('play')+'自动旋转'
@@ -3725,6 +3941,10 @@ function spaceScene(canvas,nodes,links,onPick){
   e.stopPropagation()
   if(e.key==='Escape'&&!el('#matches').hidden){e.preventDefault();el('#matches').hidden=true;el('canvas').focus();return}
   if(ui.activeElement?.tagName==='INPUT'&&ui.activeElement.type!=='checkbox')return
+  if(!lens.hidden&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){
+   e.preventDefault();turnShot(e.key==='ArrowLeft'?-1:1);return
+  }
+  if(e.key==='Escape'&&!lens.hidden){e.preventDefault();foldPhoto();return}
   if(e.key==='Escape'&&playingNode){e.preventDefault();endFilm();return}
   if(e.key==='Escape'&&comparing){e.preventDefault();compare(false);return}
   const delta={ArrowLeft:[-.22,0],ArrowRight:[.22,0],ArrowUp:[0,.18],ArrowDown:[0,-.18]}[e.key]
@@ -3740,15 +3960,15 @@ function spaceScene(canvas,nodes,links,onPick){
   let moving=false
   const observer=new IntersectionObserver(entries=>scene.sleep(!entries[0].isIntersecting))
   observer.observe(host)
-  return {rotate(){moving=!moving;scene.spin(moving);return moving},
+  return {rotate(){foldPhoto();moving=!moving;scene.spin(moving);return moving},
    reset(){moving=false;scene.spin(false);pick(home,false);options.highlight(home)},
    open(){options.expand(active.key)},
-   stop(){host.open=false;observer.disconnect();scene.stop();for(const u of urls)URL.revokeObjectURL(u);host.remove()}}
+   stop(){foldPhoto();photoObserver.disconnect();host.open=false;observer.disconnect();scene.stop();for(const u of urls)URL.revokeObjectURL(u);host.remove()}}
  }
  const old=document.documentElement.style.overflow
  document.documentElement.style.overflow='hidden'
  host.onclose=()=>{
-  pauseFilm();clearSlides();ending++;document.documentElement.style.overflow=old;scene?.stop()
+  foldPhoto();photoObserver.disconnect();pauseFilm();clearSlides();ending++;document.documentElement.style.overflow=old;scene?.stop()
   for(const u of urls)URL.revokeObjectURL(u)
   host.remove()
  }
