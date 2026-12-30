@@ -103,23 +103,43 @@ function arrange(nodes, links, focus, route=[]) {
  ring(far,1,preferred.length>1?Math.PI-.14:-Math.PI/2-.2)
  return places
 }
-// Only the intersection of two attendance lists counts. A longer path is not a shared meal.
-function sharedView(a,b,connect,list){
- if(a?.type!=='person'||b?.type!=='person'||a===b)return null
- const shared=connect(a,b).options
- const lit=new Set([a,b,...shared])
+// Attendance is keyed by person identity and meal identity, never by names or dates.
+function sharedView(selection,list,exclusive=false){
+ const members=[...new Set(selection.filter(n=>n?.type==='person'))]
+ if(!members.length)return null
+ const attendance=members.map(p=>new Set(p.rows))
+ const shared=members[0].rows.filter(m=>attendance.every(set=>set.has(m))&&
+  (!exclusive||(m.count??m.people.length)===members.length)).map(m=>m.node)
+ const lit=new Set([...members,...shared])
  const visible=[...lit]
  for(const n of list){
   if(visible.length>=Math.max(44,lit.size+4))break
   if(!lit.has(n))visible.push(n)
  }
- return {a,b,shared,lit,visible}
+ return {members,shared,lit,visible}
 }
-function arrangePair({a,b,shared,lit,visible}){
- const positions=new Map([[a,[-.36,0,0]],[b,[.36,0,0]]])
+function arrangeGroup({members,shared,lit,visible}){
+ const positions=new Map(),size=members.length
+ members.forEach((node,i)=>{
+  if(size===1)positions.set(node,[0,0,0])
+  else if(size===2)positions.set(node,[i?.36:-.36,0,0])
+  else if(size<=4){
+   const x=size===3&&i===2?0:i%2?.245:-.245
+   positions.set(node,[x,i<2?-.28:.28,0])
+  }else{
+   const angle=2*Math.PI*i/size-Math.PI/2
+   positions.set(node,[.42*Math.cos(angle),.46*Math.sin(angle),.12*Math.cos(2*angle)])
+  }
+ })
  const count=shared.length
- // Shared meals form an orbit around both people, with extra depth for large diaries.
+ // Leave the space between the outer meals clear for the selected people.
  shared.forEach((node,i)=>{
+  if(size>=3&&count<=8){
+   const left=i%2===0,rows=left?Math.ceil(count/2):Math.floor(count/2)
+   const y=rows===1?0:(Math.floor(i/2)/(rows-1)-.5)*(rows===2?1.12:1.58)
+   positions.set(node,[(left?-1:1)*(.9-.24*y*y),y,.05*Math.cos(i)])
+   return
+  }
   const upper=Math.ceil(count/2)
   const angle=i<upper?Math.PI*(1+(i+.5)/upper):Math.PI*(i-upper+.5)/(count-upper)
   const radius=count>12?.72+.16*Math.cos(i*2.4):.81
@@ -161,15 +181,15 @@ function spaceScene(canvas,nodes,links,onPick){
  const observer=new ResizeObserver(resize)
  observer.observe(canvas);resize()
  let route=[],lit=new Set(),diners=new Set(),pulse=0
- let pair=null
- const primary=n=>n===selected||n===pair?.b
- function focus(node,group,edges,path,comparison=null){
-  pair=comparison
-  route=path;lit=pair?.lit||new Set(path);pulse=elapsed
+ let group=null
+ const primary=n=>n===selected||!!group?.members.includes(n)
+ function focus(node,visibleNodes,edges,path,comparison=null){
+  group=comparison
+  route=path;lit=group?.lit||new Set(path);pulse=elapsed
   diners=new Set(node.type==='meal'?node.rows[0].people:[])
-  nodes=group;links=edges
+  nodes=visibleNodes;links=edges
   from=new Map(nodes.map(n=>[n,n.world?rotate(n.world,yaw,pitch):[0,0,0]]))
-  selected=node;targets=pair?arrangePair(pair):arrange(nodes,links,node,path);transition=performance.now()
+  selected=node;targets=group?arrangeGroup(group):arrange(nodes,links,node,path);transition=performance.now()
   for(const n of nodes)n.trail=[]
   vx=vy=yaw=pitch=0;goal=1;hover=null;redraw()
  }
@@ -211,7 +231,7 @@ function spaceScene(canvas,nodes,links,onPick){
  }
  function thread(a,b,i){
   const direct=a===selected||b===selected,hot=hover&&(a===hover||b===hover)
-  const shared=pair&&lit.has(a)&&lit.has(b)
+  const shared=group&&lit.has(a)&&lit.has(b)
   const dx=b.x-a.x,dy=b.y-a.y,k=(i%2?1:-1)*(direct?.15:.09)
   const x=shared?a.x+dx*.39:(a.x+b.x)/2-dy*k
   const y=shared?a.y+dy*.88:(a.y+b.y)/2+dx*k
@@ -220,17 +240,17 @@ function spaceScene(canvas,nodes,links,onPick){
   ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.quadraticCurveTo(x,y,b.x,b.y)
   const atTable=direct&&selected.type==='meal'
   ctx.strokeStyle=g
-  if(!pair){
+  if(!group){
    ctx.globalAlpha=hot?.99:atTable?.8:route.length>1?(direct?.28:.12):direct?.72:hover?.09:.26
    ctx.lineWidth=hot?2:atTable?1.9:direct?1.35:.86;ctx.stroke()
   }
-  if(pair){
+  if(group){
    ctx.globalAlpha=shared?(hot?1:.8):.065
    ctx.lineWidth=shared?2:1
    if(shared){ctx.globalAlpha=.12;ctx.lineWidth=7;ctx.stroke();ctx.globalAlpha=hot?1:.82;ctx.lineWidth=2}
    ctx.stroke()
   }
-  if((pair?shared:(direct&&route.length<2||hot))&&!reduced.matches){
+  if((group?shared:(direct&&route.length<2||hot))&&!reduced.matches){
    const t=(elapsed*.00023+i*.382)%1,u=1-t
    const px=a.x*u*u+2*x*t*u+b.x*t*t,py=a.y*u*u+2*y*t*u+b.y*t*t
    halo(px,py,9,a.color,'cc');circle(px,py,1.9);ctx.fillStyle='#ffffff';ctx.fill()
@@ -295,7 +315,7 @@ function spaceScene(canvas,nodes,links,onPick){
    n.world=t===1?targets.get(n):swivel(from.get(n),targets.get(n),t)
    const [x,y,z]=rotate(n.world,yaw,pitch),s=1/(1-z*.3)
    n.x=cx+x*s*rx;n.y=cy+y*s*ry;n.z=z
-   n.r=(primary(n)?(pair?34:40):n===hover?29:pair&&!lit.has(n)?14:n.image?25:19)*unit*s
+   n.r=(primary(n)?(group?Math.max(15,Math.min(34,56/Math.sqrt(group.members.length))):40):n===hover?29:group&&!lit.has(n)?14:n.image?25:19)*unit*s
    if(t<1||drag||Math.abs(vx)+Math.abs(vy)>.00025)n.trail.push([n.x,n.y,time])
    while(n.trail.length&&time-n.trail[0][2]>145)n.trail.shift()
    if(n.trail.length>1){
@@ -314,22 +334,22 @@ function spaceScene(canvas,nodes,links,onPick){
    thread(a,b,i)
   }
   for(const n of order)if(n!==selected&&!lit.has(n)){
-   ctx.globalAlpha=pair&&n!==hover?.28:tracing&&n!==hover&&!diners.has(n)?.56:1;bead(n);ctx.globalAlpha=1
+   ctx.globalAlpha=group&&n!==hover?.28:tracing&&n!==hover&&!diners.has(n)?.56:1;bead(n);ctx.globalAlpha=1
   }
   for(let i=1;i<route.length;i++)trace(route[i-1],route[i],i-1)
-  for(const n of pair?pair.shared:route)if(n!==selected){
+  for(const n of group?group.shared:route)if(n!==selected){
    bead(n);circle(n.x,n.y,n.r+5);ctx.strokeStyle=n.color;ctx.lineWidth=1.4;ctx.stroke()
   }
   ctx.lineWidth=1
-  if(pair)bead(pair.b)
+  if(group)for(const person of group.members)if(person!==selected)bead(person)
   bead(selected)
   const boxes=[]
   ctx.textAlign='center';ctx.textBaseline='middle'
-  const sequence=[...new Set([selected,pair?.b,hover,...(pair?pair.shared:route),...diners,...order.reverse()].filter(Boolean))]
+  const sequence=[...new Set([selected,...(group?.members||[]),hover,...(group?group.shared:route),...diners,...order.reverse()].filter(Boolean))]
   for(const n of sequence){
    n.box=null
    const active=primary(n),hot=n===hover,size=active?16:hot?14:width<500?12:14
-   if(pair&&!lit.has(n)&&!hot&&n.type==='meal')continue
+   if(group&&!lit.has(n)&&!hot&&n.type==='meal')continue
    ctx.font=(active||hot?'bold ':'500 ')+size+'px "Microsoft YaHei",sans-serif'
    const limit=active||hot?width-24:Math.min(width*.38,205)
    let label=n.label
@@ -341,7 +361,7 @@ function spaceScene(canvas,nodes,links,onPick){
    const half=ctx.measureText(label).width/2+5,h=size/2+3
    const center=clamp(n.x,half+3,width-half-3)
    if(Math.abs(center-n.x)>half)continue
-   const gap=n.r+(active?30:16)
+   const gap=(n.r+(active?30:16))*(active&&group?.members.length>=3&&n.y<cy?-1:1)
    const positions=[[center,n.y+gap],[center,n.y-gap]]
    if(!active){
     const dx=n.r+half+8
@@ -351,13 +371,13 @@ function spaceScene(canvas,nodes,links,onPick){
     if(x<half||x>width-half)continue
     if(y<h||y>height-h)continue
     if(!active&&!hot&&(boxes.some(b=>Math.abs(x-b.x)<half+b.half&&Math.abs(y-b.y)<h+b.h)||
-     nodes.some(o=>o!==n&&(!pair||lit.has(o))&&Math.abs(o.x-x)<o.r+half&&Math.abs(o.y-y)<o.r+h)))continue
+     nodes.some(o=>o!==n&&(!group||lit.has(o))&&Math.abs(o.x-x)<o.r+half&&Math.abs(o.y-y)<o.r+h)))continue
     boxes.push(n.box={x,y,half,h})
     if(n.type==='meal'){
      ctx.fillStyle='#071220e6';ctx.beginPath();ctx.roundRect(x-half,y-h,half*2,h*2,6);ctx.fill()
     }
     ctx.lineWidth=4;ctx.lineJoin='round';ctx.strokeStyle='#07101fe6';ctx.strokeText(label,x,y)
-    ctx.fillStyle=active||hot?'#ffffff':lit.has(n)||diners.has(n)?n.color:pair?'#728599':tracing?'#98aabc':'#deebf9';ctx.fillText(label,x,y);break
+    ctx.fillStyle=active||hot?'#ffffff':lit.has(n)||diners.has(n)?n.color:group?'#728599':tracing?'#98aabc':'#deebf9';ctx.fillText(label,x,y);break
    }
   }
   if(!reduced.matches||spin||Math.abs(vx)+Math.abs(vy)>.0001)redraw()
@@ -449,21 +469,28 @@ function spaceScene(canvas,nodes,links,onPick){
  #compare{flex:none;min-height:33px;border:1px solid #58feda73;color:#95ffe4;background:#123d40;padding:0 12px;font-size:14px;font-weight:600}
  #compare[aria-pressed=true]{color:#072922;background:#93ffe6}
  #compare:hover{box-shadow:0 0 15px #68eec72b}
- #pairBar{display:flex;align-items:center;gap:9px;margin:8px 24px 0 30px;min-width:0;font-size:14px;color:var(--dim)}
- #pairBar select{min-width:0;max-width:30%;background:#142d34;color:var(--mint);border:1px solid #71efdb70;padding:6px 9px;border-radius:9px;font:inherit;cursor:pointer}
- #pairBar option{background:#102334;color:#e6f7ff}
- #pairBar option:disabled{color:#647d8a}
- #pairCount{color:#ffdc99;white-space:nowrap}
- #pairClear{font-size:13px;padding:0 6px;margin-left:auto;white-space:nowrap;color:#c5d5e6}
- #tags button[aria-pressed=true]{border-color:#6af9d6;color:var(--mint);background:#1b4a4a}
+ #groupBar{flex:none;display:grid;gap:6px;margin:9px 22px 0 28px;color:var(--dim);font-size:13px}
+ #roster,.groupTools{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+ #roster{max-height:86px;overflow:auto;padding:2px;scrollbar-width:thin}
+ #groupBar label{display:inline-flex;align-items:center;gap:7px;cursor:pointer;padding:6px 10px;border:1px solid #9fbbd944;border-radius:10px;background:#102035;color:#cedbec;min-height:34px}
+ #groupBar label:has(input:checked){color:#98ffe7;border-color:#66edcbac;background:#123b3d;box-shadow:inset 0 0 14px #3affce0c}
+ #groupBar label:hover{border-color:var(--mint)}
+ #groupBar input{width:16px;height:16px;flex:none;margin:0;padding:0;accent-color:#72f4cd;cursor:pointer;color-scheme:dark}
+ #groupBar .exact{background:none;border:0;box-shadow:none;min-height:30px;padding:4px;font-size:13px}
+ #groupCount{color:#ffde99;white-space:nowrap;margin-right:auto;font-weight:600}
+ .groupTools button{min-height:30px;font-size:13px;padding:0 5px;color:#cfdfef}
+ .groupTools button:disabled{cursor:default}
+ .eyebrow{overflow-wrap:anywhere}
  #items button[aria-current]{background:#ffcf7817;color:#ffd888}
  @media(max-width:800px){
   #compare{font-size:13px;min-height:32px;padding:0 9px}
-  #pairBar{margin:6px 10px 0;gap:6px;font-size:13px}
-  #pairBar select{padding:6px 3px;max-width:28%}
-  #pairClear{padding:0}
+  #groupBar{margin:6px 10px 0;gap:4px}
+  #groupBar label{padding:5px 8px;gap:5px}
+  #roster,.groupTools{gap:4px}
+  #roster{max-height:78px}
+  .groupTools button{padding:0 3px}
  }
- @media(max-width:550px){#scope,#compare svg{display:none}#pairBar{font-size:12px}}
+ @media(max-width:550px){#scope,#compare svg{display:none}#groupBar{font-size:12px}}
  #route,#trail{display:flex;flex:none;align-items:center;gap:8px;max-width:100%;font-size:13px;min-width:0}
  #route{padding:8px 0 0;margin:0 24px 0 30px;color:var(--dim)}
  #steps,#trail{display:flex;align-items:center;overflow:auto;scrollbar-width:thin;scrollbar-color:#35516b transparent;white-space:nowrap}
@@ -510,15 +537,18 @@ function spaceScene(canvas,nodes,links,onPick){
  <main>
   <header><div class="brand">${icon('graph')}</div><h1>饭搭图谱</h1><span id="scope"></span>
    <div class="find">${icon('search')}<input id="search" type="search" placeholder="搜人、饭店或日期" aria-label="搜人、饭店或日期" autocomplete="off"><div id="matches" hidden></div></div>
-   <button id="compare" aria-pressed="false" title="同时选两位饭搭子，高亮共同参加的所有聚餐">双人高亮</button>
+   <button id="compare" aria-pressed="false" title="自由勾选饭搭子，高亮所有人都参加的聚餐">多人高亮</button>
    <button id="exit" title="关闭图谱" aria-label="关闭图谱">${icon('close')}</button>
   </header>
   <div class="body"><section class="left">
    <div class="bar"></div>
-   <div id="pairBar" hidden>
-    <select id="first" aria-label="第一位饭搭子"></select><span>和</span>
-    <select id="second" aria-label="第二位饭搭子"></select>
-    <strong id="pairCount" aria-live="polite"></strong><button id="pairClear">重选</button>
+   <div id="groupBar" hidden>
+    <div id="roster" role="group" aria-label="选择饭搭子"></div>
+    <div class="groupTools">
+     <strong id="groupCount" aria-live="polite"></strong>
+     <button id="groupAll">全选</button><button id="groupClear">清空</button>
+     <label class="exact" title="仅显示没有其他人参加的聚餐"><input id="exact" type="checkbox">仅这几人</label>
+    </div>
    </div>
    <nav id="route" aria-label="本次跳转关系" aria-live="polite"><div id="steps"></div><button id="switch" hidden></button></nav>
    <canvas tabindex="0" aria-label="关系图，方向键旋转，搜索可定位节点"></canvas>
@@ -536,11 +566,11 @@ function spaceScene(canvas,nodes,links,onPick){
  </main>`
 
  const urls=[],history=[]
- let active,scene,spinning=false,comparing=false,duo=null,inspected=null
+ let active,scene,spinning=false,comparing=false,comparison=null,inspected=null
  const people=list.filter(n=>n.type==='person')
- const picks=[null,null],fields=[el('#first'),el('#second')]
- el('#compare').disabled=people.length<2
- if(people.length<2)el('#compare').title='当前范围至少需要两位饭搭子'
+ const picks=new Set(),fields=new Map()
+ el('#compare').disabled=!people.length
+ if(!people.length)el('#compare').title='当前范围没有可选的饭搭子'
  el('#scope').textContent=scope
  const counts=Object.keys(types).map(k=>'<span><i style="color:'+colors[k]+'"></i>'+types[k]+' '+list.filter(n=>n.type===k).length+'</span>')
  el('.bar').innerHTML=counts.join('')+'<span class="relation">'+links.length+' 条关系</span>'
@@ -587,36 +617,30 @@ function spaceScene(canvas,nodes,links,onPick){
  function choose(n){
   if(!comparing)return pick(n)
   if(n.type==='person'){
-   const index=picks.indexOf(n)
-   if(index>=0)picks[index]=null
-   else picks[picks[0]?1:0]=n
-   return drawPair()
+   if(picks.has(n))picks.delete(n)
+   else picks.add(n)
+   return drawGroup()
   }
-  if(!duo?.lit.has(n))return
+  if(!comparison?.lit.has(n))return
   inspected=inspected===n?null:n
-  pairDetails()
+  groupDetails()
  }
- function pairDetails(){
-  const rows=duo?.shared||[]
+ function groupDetails(){
+  const rows=comparison?.shared||[]
   const title=el('.eyebrow'),pic=el('#photo')
-  title.textContent=duo?duo.a.label+' 和 '+duo.b.label:'双人高亮'
+  title.textContent=comparison?comparison.members.map(p=>p.label).join('、'):'多人高亮'
   title.style.color=colors.person
-  el('h2').textContent=inspected?.label||(duo?'一起吃了 '+rows.length+' 顿饭':'选择两位饭搭子')
+  el('h2').textContent=inspected?.label||(comparison?(picks.size>1?'一起吃了 ':'参加了 ')+rows.length+' 顿饭':'勾选饭搭子')
   el('#sub').textContent=inspected?inspected.rows[0].people.map(p=>p.label).join('、'):
-   !duo?'点图上的人或下方姓名，选满两人后自动高亮。':
-   rows.length?new Set(rows.map(n=>n.rows[0].shop)).size+' 家饭店 · 点击聚餐查看详情':'当前范围内没有共同聚餐'
+   !comparison?'勾选姓名或点击图上的人，可自由组合。':
+   rows.length?new Set(rows.map(n=>n.rows[0].shop)).size+' 家饭店 · '+(el('#exact').checked?'仅所选人员参加':'所选人员都在场'):
+   el('#exact').checked?'没有仅这几人参加的聚餐，可取消「仅这几人」。':'当前范围内没有共同聚餐，可取消部分勾选。'
   pic.hidden=!inspected?.image
   if(!pic.hidden)pic.src=inspected.image.src
   el('#visit').hidden=!inspected
-  el('#kin').hidden=el('#tags').hidden=!!duo
-  el('#kin').textContent='选择饭搭子'
-  el('#tags').replaceChildren(...(duo?[]:people.map(p=>{
-   const item=button(p,p.label)
-   item.setAttribute('aria-pressed',String(picks.includes(p)))
-   return item
-  })))
+  el('#kin').hidden=el('#tags').hidden=true
   el('#rows').hidden=el('#items').hidden=!rows.length
-  el('#rows').textContent='共同聚餐'
+  el('#rows').textContent=picks.size>1?'共同聚餐':'聚餐记录'
   el('#items').replaceChildren(...rows.map(n=>{
    const item=button(n,n.label,n.rows[0].count+' 人同桌')
    if(n===inspected)item.setAttribute('aria-current','true')
@@ -624,55 +648,65 @@ function spaceScene(canvas,nodes,links,onPick){
   }))
   el('aside').scrollTop=0
  }
- function drawPair(){
+ function drawGroup(){
   inspected=null
-  fields.forEach((field,i)=>{
-   field.value=picks[i]?.key||''
-   for(const option of field.options)option.disabled=option.value===picks[1-i]?.key
-  })
-  duo=sharedView(picks[0],picks[1],connect,list)
-  const chosen=picks.filter(Boolean)
-  el('#pairCount').textContent=duo?'共同 '+duo.shared.length+' 顿':'已选 '+chosen.length+'/2'
+  for(const [person,field] of fields)field.checked=picks.has(person)
+  const chosen=people.filter(p=>picks.has(p))
+  comparison=sharedView(chosen,list,el('#exact').checked)
+  el('#groupCount').textContent='已选 '+chosen.length+' 人'+(comparison?' · '+(chosen.length>1?'共同 ':'')+comparison.shared.length+' 顿':'')
+  el('#groupClear').disabled=!picks.size
+  el('#groupAll').disabled=picks.size===people.length
   el('#trail').hidden=true
   el('footer p').hidden=false
-  el('footer p').textContent=duo?'金色高亮共同饭局　·　点击聚餐看照片':'点击人物选择或取消　·　也可使用上方名单'
+  el('footer p').textContent=comparison?'金色高亮共同饭局　·　点击聚餐看照片':'点击人物选择或取消　·　也可使用上方名单'
   el('#back').disabled=false
   const anchor=chosen[0]||active
-  const visible=duo?.visible||[...new Set([anchor,...people,...list])].slice(0,44)
+  const visible=comparison?.visible||[...new Set([anchor,...people,...list])].slice(0,44)
   const set=new Set(visible)
   const edges=links.filter(([a,b])=>set.has(a)&&set.has(b))
-  el('.relation').textContent=duo?'':edges.length+' 条关系'
-  scene.focus(anchor,visible,edges,duo?[]:[anchor],duo)
-  pairDetails()
+  el('.relation').textContent=comparison?'':edges.length+' 条关系'
+  scene.focus(anchor,visible,edges,comparison?[]:[anchor],comparison)
+  groupDetails()
   loadThumbs(visible)
  }
  function compare(on){
   comparing=on
   el('#compare').setAttribute('aria-pressed',String(on))
-  el('#compare').textContent=on?'退出双选':'双人高亮'
-  el('#route').hidden=on;el('#pairBar').hidden=!on
+  el('#compare').textContent=on?'退出多选':'多人高亮'
+  el('#route').hidden=on;el('#groupBar').hidden=!on
   el('#search').value='';el('#matches').hidden=true
   el('#search').placeholder=on?'搜索饭搭子':'搜人、饭店或日期'
   if(on){
    const previous=history.at(-1)?.node
-   picks[0]=active.type==='person'?active:null;picks[1]=null
-   if(picks[0]&&previous?.type==='person'&&previous!==active){
-    picks[0]=previous;picks[1]=active
+   picks.clear()
+   el('#exact').checked=false
+   if(active.type==='person'){
+    picks.add(active)
+    if(previous?.type==='person')picks.add(previous)
    }
-   play(false);drawPair()
+   play(false);drawGroup()
   }else{
-   inspected=duo=null
+   inspected=comparison=null
    el('#tags').hidden=false
    el('footer p').textContent='拖动旋转　·　滚轮缩放　·　点击节点查看跳转关系'
    pick(active,false,via)
   }
  }
- fields.forEach((field,i)=>{
-  field.add(new Option(i?'选第二位':'选第一位',''))
-  for(const person of people)field.add(new Option(person.label,person.key))
-  field.onchange=()=>{picks[i]=all.get(field.value)||null;drawPair()}
- })
- el('#pairClear').onclick=()=>{picks.fill(null);drawPair()}
+ for(const person of people){
+  const label=document.createElement('label'),field=document.createElement('input')
+  field.type='checkbox'
+  field.onchange=()=>{
+   if(field.checked)picks.add(person)
+   else picks.delete(person)
+   drawGroup()
+  }
+  fields.set(person,field)
+  label.append(field,person.label)
+  el('#roster').append(label)
+ }
+ el('#groupAll').onclick=()=>{people.forEach(p=>picks.add(p));drawGroup()}
+ el('#groupClear').onclick=()=>{picks.clear();el('#exact').checked=false;drawGroup()}
+ el('#exact').onchange=drawGroup
  el('#compare').onclick=()=>compare(!comparing)
  function rewind(index){
   const {node,choice}=history[index]
@@ -783,7 +817,7 @@ function spaceScene(canvas,nodes,links,onPick){
   const choices=(comparing?people:list).filter(n=>(n.title+' '+n.label).toLowerCase().includes(value))
   const box=el('#matches')
   box.hidden=false
-  box.replaceChildren(...choices.map(n=>button(n,n.label,types[n.type])))
+  box.replaceChildren(...choices.map(n=>button(n,n.label,comparing?(picks.has(n)?'已勾选 · 点击取消':'点击勾选'):types[n.type])))
   if(!choices.length)box.textContent='没有找到相关记录'
  }
  el('#search').onfocus=el('#search').oninput=search
@@ -794,7 +828,7 @@ function spaceScene(canvas,nodes,links,onPick){
   if(e.key==='ArrowDown'){e.preventDefault();el('#matches button')?.focus()}
  }
  el('#back').onclick=()=>{if(comparing)compare(false);else if(history.length)rewind(history.length-1)}
- el('#reset').onclick=()=>{play(false);if(comparing)return drawPair();history.length=0;pick(home,false)}
+ el('#reset').onclick=()=>{play(false);if(comparing)return drawGroup();history.length=0;pick(home,false)}
  el('#spin').onclick=()=>play(!spinning)
  el('#plus').onclick=()=>scene.scale(1.2)
  el('#minus').onclick=()=>scene.scale(1/1.2)
@@ -803,7 +837,7 @@ function spaceScene(canvas,nodes,links,onPick){
  host.onkeydown=e=>{
   e.stopPropagation()
   if(e.key==='Escape'&&!el('#matches').hidden){e.preventDefault();el('#matches').hidden=true;el('canvas').focus();return}
-  if(ui.activeElement===el('#search')||fields.includes(ui.activeElement))return
+  if(ui.activeElement===el('#search'))return
   if(e.key==='Escape'&&comparing){e.preventDefault();compare(false);return}
   const delta={ArrowLeft:[-.22,0],ArrowRight:[.22,0],ArrowUp:[0,.18],ArrowDown:[0,-.18]}[e.key]
   if(delta){scene.turn(...delta);e.preventDefault()}
