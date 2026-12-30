@@ -1535,21 +1535,24 @@ function spaceScene(canvas,nodes,links,onPick){
  let portrait=null,slots,retreat=null,started=0
  function framePhoto(node){
   if(portrait===node)return
-  retreat=node||reduced.matches?null:new Map(nodes.map(n=>[n,[n.x,n.y,n.r]]))
+  retreat=node||reduced.matches?null:new Map(nodes.filter(n=>Number.isFinite(n.x)).map(n=>[n,[n.x,n.y,n.r]]))
   portrait=node
   slots=node?portraitSlots(nodes,node):null
   started=performance.now()
   hover=null;redraw()
  }
- let group=null
+ let group=null,replayIndex=-1
  const primary=n=>n===selected||!!group?.members.includes(n)
- function focus(node,visibleNodes,edges,path,comparison=null){
+ function focus(node,visibleNodes,edges,path,comparison=null,index=-1){
+  replayIndex=index
   group=comparison
   route=path;lit=group?.lit||new Set(path);pulse=elapsed
   diners=new Set(node.type==='meal'?node.rows[0].people:[])
   nodes=visibleNodes;links=edges
   from=new Map(nodes.map(n=>[n,n.world?rotate(n.world,yaw,pitch):[0,0,0]]))
   selected=node;targets=group?arrangeGroup(group):arrange(nodes,links,node,path);transition=performance.now()
+  // Bring a new meal in along the orbit instead of stacking it on the previous one.
+  if(replayIndex>0&&!reduced.matches)from.set(node,[.83,-.32,-.24])
   const weight=new Map()
   for(const [p,m] of edges)if(node.type==='person'&&m.rows[0].people.includes(node))weight.set(p,(weight.get(p)||0)+1)
   for(const n of nodes){n.trail=[];n.affinity=Math.min(1,(weight.get(n)||0)/6)}
@@ -1667,7 +1670,7 @@ function spaceScene(canvas,nodes,links,onPick){
    ctx.fillRect(cx+sx*width+Math.sin(yaw+sy)*s,cy+sy*height+pitch*s,.65+s*.15,.65+s*.15)
   }
   ctx.save();ctx.translate(cx,cy)
-  if(canvas.dataset?.inline){
+  if(canvas.dataset?.inline||replayIndex>=0||portrait){
    // Two fine bands twist around the same axis as the meal nodes.
    const phase=elapsed*.00032
    for(let j=0;j<17;j++){
@@ -1977,11 +1980,6 @@ function spaceScene(canvas,nodes,links,onPick){
  #storyControls #newCut{color:var(--mint)}
  #storyControls small{color:#b3cada;font-size:12px}
  .preview #storyControls{display:none}
- aside.recalling{justify-content:center}
- aside.recalling #summary{margin:0}
- aside.recalling #photo{height:auto;max-height:42dvh;object-fit:contain;border-radius:8px;box-shadow:0 10px 30px #00101a66;background:#0b1421}
- aside.recalling .eyebrow{font-variant-numeric:tabular-nums;color:#79f7dd}
- aside.recalling #visit{flex-shrink:0}
  #photoSteps{display:flex;align-items:center;gap:5px;overflow:auto;margin-top:6px}
  #photoSteps button{flex:none;padding:2px;width:48px;min-height:42px;overflow:hidden;border:1px solid transparent}
  #photoSteps button[aria-pressed=true]{border-color:var(--mint)}
@@ -2019,14 +2017,10 @@ function spaceScene(canvas,nodes,links,onPick){
  .again{justify-content:center;gap:8px}
  .again button{font-size:13px;padding:4px 10px;color:#bdd6de}
  @media(max-width:800px){
-  .body:has(.recalling){grid-template-rows:minmax(0,1fr) min(35dvh,300px)}
-  aside.recalling #photo{float:right;width:44%;max-height:min(28dvh,220px);margin:0 0 5px 12px}
-  aside.recalling #summary{display:block}
   #storyControls{margin-bottom:5px}#storyControls button{font-size:12px;min-height:31px;padding:4px 8px}
-  aside.recalling #photoSteps{margin-top:5px}
  }
  @media(max-width:480px){dialog{padding:18px 15px}.dialogFoot{bottom:-18px}#applyFilter{padding-inline:10px}.dates input{padding-inline:5px;font-size:12px}}
- @media(max-height:630px){#storyControls small{display:none}.body:has(.recalling){grid-template-rows:minmax(0,1fr)}aside.recalling{justify-content:flex-start}}
+
  /* The focus card sits over the graph, without cropping the edges of a group photo. */
  #sky{flex:1;position:relative;min-height:0;isolation:isolate}
  #sky:has(#lens:not([hidden])) canvas:focus{outline:none}
@@ -2055,6 +2049,43 @@ function spaceScene(canvas,nodes,links,onPick){
  #cinema #filmCount{font-size:12px;color:#9bf2db;flex:none}
  #shotStatus{position:absolute;background:#061522de;font-size:13px;border-radius:8px;top:50%;left:50%;translate:-50% -50%;padding:6px 10px;width:max-content;pointer-events:none}
  @media(max-width:500px){#lens{max-width:63%}#lensLabel{font-size:12px}#cinema nav{gap:5px;padding:6px}}
+ /* During replay the graph owns the photograph. Keep the caption and controls clear of it. */
+ .body:has(.recalling){grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);padding:0}
+ .body:has(.recalling) .left{grid-row:2}
+ .body:has(.recalling) #groupBar{display:none}
+ .body:has(.recalling) #sky{margin:0 min(3vw,48px)}
+ .body:has(.recalling) .bar{margin:6px 24px 0;justify-content:center;font-size:12px}
+ .body:has(.recalling) .bar .relation{margin:0}
+ aside.recalling{grid-row:1;display:flex;flex-direction:row;align-items:center;gap:18px;padding:9px 24px;margin:0;min-width:0;min-height:65px;border:none;border-bottom:1px solid var(--edge);border-radius:0;background:#1126356b;overflow:visible}
+ aside.recalling #summary{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:20px;flex:1;min-width:0;align-items:center}
+ aside.recalling #summary>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}
+ aside.recalling #photo{display:none}
+ aside.recalling .eyebrow{grid-area:1/1;color:var(--mint);font-variant-numeric:tabular-nums}
+ aside.recalling h2{grid-area:2/1;color:#ffefcb;font-size:18px;max-width:min(29vw,370px)}
+ aside.recalling #sub{grid-area:2/2}
+ aside.recalling #missing{grid-area:1/2}
+ aside.recalling #visit{padding:0 14px;margin:0;font-size:13px;min-height:34px;flex:none;color:var(--mint);background:#173843;border:1px solid #8af5de40}
+ aside.recalling #photoSteps{margin:0;max-width:32vw}
+ .body:has(.recalling) #lensImage{transition:width .34s ease,height .34s ease}
+ .body:has(.recalling) #lens{transition:width .34s ease}
+ .body:has(.recalling) #lensLabel{color:#ffe3a4}
+ @media(max-width:800px){
+  aside.recalling{gap:9px;padding:8px 12px;min-height:60px}
+  aside.recalling #summary{display:block}
+  aside.recalling #sub,aside.recalling #missing{display:none}
+  aside.recalling .eyebrow{font-size:11px;letter-spacing:0}
+  aside.recalling h2{max-width:none;font-size:16px}
+  aside.recalling #visit{padding:0 9px;font-size:12px}
+  aside.recalling #photoSteps button{width:36px;min-height:34px}
+  aside.recalling #photoSteps img{height:28px}
+  .body:has(.recalling) #sky{margin:0}
+ }
+ @media(max-height:560px){
+  aside.recalling{min-height:46px;padding-block:3px}
+  .body:has(.recalling) footer{display:none}
+  .body:has(.recalling) #storyControls{margin:4px 0}
+ }
+ @media(prefers-reduced-motion:reduce){.body:has(.recalling) #lensImage,.body:has(.recalling) #lens{transition:none}}
  </style>
  <main>
   <header><div class="brand">${icon('graph')}</div><h1>饭搭图谱</h1><span id="scope"></span>
@@ -2132,18 +2163,21 @@ function spaceScene(canvas,nodes,links,onPick){
   el('#shotStatus').hidden=true
  }
  function foldPhoto(){
+  returning?.cancel();returning=null
   if(cinema.open)cinema.close()
   forgetShot();shotNode=null;direct=false
   lens.hidden=true;scene?.framePhoto(null)
  }
- function sizeLens(){
-  if(lens.hidden||!small.naturalWidth)return
+ function sizeLens(source){
+  const image=source instanceof Image?source:small
+  if(lens.hidden||!image.naturalWidth)return
   const w=el('#sky').clientWidth,h=el('#sky').clientHeight
-  const factor=Math.min(w*(w<500?.57:.55)/small.naturalWidth,h*.61/small.naturalHeight,490/small.naturalWidth)
+  const film=playingNode===shotNode
+  const factor=Math.min(w*(w<500?.56:.55)/image.naturalWidth,h*(film?.64:.61)/image.naturalHeight,(film?680:490)/image.naturalWidth)
   const b=el('#lensImage')
-  b.style.width=Math.round(small.naturalWidth*factor+6)+'px'
-  b.style.height=Math.round(small.naturalHeight*factor+6)+'px'
-  lens.style.width=Math.max(Math.min(154,w*.52),Math.round(small.naturalWidth*factor+6))+'px'
+  b.style.width=Math.round(image.naturalWidth*factor+6)+'px'
+  b.style.height=Math.round(image.naturalHeight*factor+6)+'px'
+  lens.style.width=Math.max(Math.min(154,w*.52),Math.round(image.naturalWidth*factor+6))+'px'
  }
  const photoObserver=new ResizeObserver(sizeLens)
  photoObserver.observe(el('#sky'))
@@ -2167,7 +2201,17 @@ function spaceScene(canvas,nodes,links,onPick){
  function revealLens(n,src){
   small.src=src;lens.hidden=false;labelShot()
   scene.framePhoto(n)
-  const dx=(n.x||0)-el('#sky').clientWidth/2,dy=(n.y||0)-el('#sky').clientHeight/2
+  const sky=el('#sky'),dx=(n.x??sky.clientWidth/2)-sky.clientWidth/2,dy=(n.y??sky.clientHeight*.47)-sky.clientHeight*.47
+  if(n===playingNode){
+   const preview=el('#photoSteps').children[shotIndex]?.firstElementChild
+   if(preview)sizeLens(preview)
+   if(!quiet)lens.animate([
+    {opacity:0,transform:'translate('+dx+'px,'+dy+'px) perspective(940px) rotateY(-62deg) rotate(-12deg) scale(.11)'},
+    {offset:.72,opacity:1,transform:'perspective(940px) rotateY(5deg) rotate(1.5deg) scale(1.025)'},
+    {opacity:1,transform:'none'}
+   ],{duration:610,easing:'cubic-bezier(.22,.72,.27,1)'})
+   return
+  }
   flourish(lens,'translate('+dx+'px,'+dy+'px) perspective(700px) rotateY(-28deg) rotate(-6deg) scale(.16)')
  }
  async function loadShot(index,step=0){
@@ -2210,7 +2254,7 @@ function spaceScene(canvas,nodes,links,onPick){
   if(playingNode)pauseFilm()
   if(shotNode!==n||lens.hidden){
    foldPhoto();direct=true;shotNode=n;shotIndex=index
-   const preview=playingNode===n?el('#photo').src:n.image?.src
+   const preview=n.image?.src
    if(preview)big.src=preview
    loadShot(index)
   }else big.src=small.src
@@ -2219,6 +2263,7 @@ function spaceScene(canvas,nodes,links,onPick){
  }
  function turnShot(step){
   if(!shotNode)return
+  if(shotNode===playingNode&&!direct)return roll.turn(step)
   const total=shotList(shotNode.rows[0]).length
   if(total>1)loadShot((shotIndex+step+total)%total,step)
  }
@@ -2319,7 +2364,7 @@ function spaceScene(canvas,nodes,links,onPick){
    (!places.size||places.has(m.shop))&&(!only||!ids.length||m.count===ids.length)&&
    ids.every(id=>m.members.some(p=>p.id===id)))
  }
- let cut=null,resume=false,slide=0,slideEpoch=0,slideTimers=[],slideURLs=[]
+ let cut=null,resume=false,slide=0,slideEpoch=0,slideURLs=[]
  function filterCount(){
   const rules=criteria(),count=matching(catalog,rules).length
   const reversed=rules.from&&rules.to&&rules.from>rules.to
@@ -2361,13 +2406,13 @@ function spaceScene(canvas,nodes,links,onPick){
  }
  function clearSlides(){
   slideEpoch++
-  slideTimers.forEach(clearTimeout);slideTimers=[]
+  clearTimeout(clock);clock=0;roll=null
   slideURLs.forEach(u=>URL.revokeObjectURL(u));slideURLs=[]
   el('#photoSteps').replaceChildren();el('#photoSteps').hidden=true
   el('#missing').hidden=true;el('aside').classList.remove('recalling')
  }
  function resetFilm(){
-  foldPhoto();cut=null;clearSlides()
+  foldPhoto();cut=null;completed=false;clearSlides()
   el('#scope').textContent=scope
   totals(people.length,meals.length)
   el('#compare').disabled=!people.length
@@ -2375,27 +2420,90 @@ function spaceScene(canvas,nodes,links,onPick){
   el('#newCut').textContent='自定义回忆'
   el('#jumpEnd').hidden=true
  }
+ // A single timer owns the next cue. A scrub, a pause or a new playlist cancels it.
+ const timing={arrive:620,first:2750,more:2250,empty:2150,return:500,decode:3500}
+ let roll=null,returning=null,completed=false
+ function cue(fn,delay){
+  clearTimeout(clock)
+  clock=setTimeout(fn,delay)
+ }
+ function advanceFilm(){
+  if(frameIndex===frames.length-1){completed=true;finishFilm()}
+  else tick()
+ }
+ function retract(){
+  if(lens.hidden||quiet){foldPhoto();advanceFilm();return}
+  scene.framePhoto(null)
+  returning=lens.animate([
+   {opacity:1,transform:'none'},
+   {offset:.4,opacity:1,transform:'perspective(940px) rotateY(18deg) rotate(3deg) scale(.86)'},
+   {opacity:0,transform:'perspective(940px) rotateY(62deg) rotate(12deg) scale(.11)'}
+  ],{duration:timing.return,easing:'cubic-bezier(.42,0,.46,1)',fill:'forwards'})
+  cue(()=>{foldPhoto();advanceFilm()},timing.return)
+ }
  function photoRoll(m){
   clearSlides()
   const seq=slideEpoch,box=el('#photoSteps'),photo=el('#photo')
-  const sources=shotList(m)
+  const sources=shotList(m),shots=Array(sources.length).fill(null)
   el('aside').classList.add('recalling')
   photo.hidden=true;photo.removeAttribute('src')
-  el('#missing').hidden=false
-  el('#missing').textContent=sources.length?'照片载入中…':'这顿没有聚餐照'
-  slide=0
-  const shots=[]
+  const message=el('#missing')
+  message.hidden=false;message.textContent=sources.length?'照片载入中…':'这顿没有聚餐照'
+  slide=-1
+  let waiting=-1,held=false
   function display(i){
    if(seq!==slideEpoch||!shots[i])return
-   slide=i;photo.src=shots[i];photo.hidden=false;photo.alt=m.shop+' · 聚餐照 '+(i+1)
-   el('#missing').hidden=true
-   Array.from(box.children).forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.index===i)))
-   if(!quiet)photo.animate([{opacity:.2,transform:'perspective(800px) rotateY(-18deg) scale(.93)'},{opacity:1,transform:'none'}],{duration:450,easing:'cubic-bezier(.15,.72,.2,1)'})
+   waiting=-1
+   const previous=slide
+   slide=shotIndex=i;shotNode=m.node;direct=false
+   message.hidden=true
+   if(lens.hidden)revealLens(m.node,shots[i])
+   else{
+    small.src=shots[i];labelShot()
+    if(previous!==i)flourish(small,'perspective(850px) translateX('+(i>previous?20:-20)+'px) rotateY('+(i>previous?24:-24)+'deg) scale(.93)')
+   }
+   if(cinema.open)big.src=shots[i]
+   Array.from(box.children).forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)))
+   if(clock)cue(()=>next(i+1),previous<0?timing.first:timing.more)
   }
-  let failed=0
+  function next(i){
+   if(seq!==slideEpoch||!clock)return
+   while(i<shots.length&&shots[i]===false)i++
+   if(i===shots.length){
+    waiting=-1
+    if(slide<0){message.textContent='这顿的照片暂时无法读取';cue(advanceFilm,1200)}
+    else retract()
+   }else if(shots[i])display(i)
+   else{
+    waiting=i
+    cue(()=>next(i+1),timing.decode)
+   }
+  }
+  function still(){
+   held=true;waiting=-1
+   if(slide<0&&!cinema.open){
+    const first=shots.findIndex(s=>s!==false)
+    if(first>=0&&shots[first])display(first)
+   }
+  }
+  function playRoll(){
+   held=false
+   if(!shots.length)cue(advanceFilm,timing.empty)
+   else if(slide<0)cue(()=>next(0),quiet?0:timing.arrive)
+   else{
+    if(lens.hidden)display(slide)
+    cue(()=>next(slide+1),timing.more)
+   }
+  }
+  function turn(step){
+   for(let d=1;d<shots.length;d++){
+    const i=(slide+d*step+shots.length)%shots.length
+    if(shots[i]){pauseFilm();display(i);return}
+   }
+  }
   sources.forEach(async(fn,i)=>{
    const button=document.createElement('button')
-   button.dataset.index=i;button.setAttribute('aria-label','聚餐照 '+(i+1));button.hidden=true
+   button.setAttribute('aria-label','聚餐照 '+(i+1));button.hidden=true
    button.onclick=()=>{pauseFilm();display(i)}
    box.append(button)
    try{
@@ -2407,21 +2515,19 @@ function spaceScene(canvas,nodes,links,onPick){
     await img.decode()
     if(seq!==slideEpoch)return
     shots[i]=url;button.append(img);button.hidden=false
-    box.hidden=shots.filter(Boolean).length<2
-    if(!i||photo.hidden)display(i)
-   }catch{if(++failed===sources.length&&seq===slideEpoch)el('#missing').textContent='这顿的照片暂时无法读取'}
+    box.hidden=false;message.hidden=true
+   }catch{
+    if(seq!==slideEpoch)return
+    shots[i]=false
+    if(shots.every(s=>s===false))message.textContent='这顿的照片暂时无法读取'
+   }
+   if(waiting===i)next(i)
+   else if(held&&slide<0)still()
   })
-  return {size:sources.length,display}
+  return {still,playRoll,turn}
  }
- let roll=null
  function startClock(){
-  pauseFilm()
-  const count=roll?.size||0
-  for(let i=slide+1;i<count;i++){
-   const show=i
-   slideTimers.push(setTimeout(()=>roll.display(show),1600*(i-slide)))
-  }
-  clock=setTimeout(()=>frameIndex===frames.length-1?finishFilm():tick(),count?Math.max(3100,(count-slide)*1600+600):2100)
+  roll.playRoll()
   el('#replay').innerHTML=icon('pause')+'暂停'
  }
  function openTicket(){
@@ -2526,20 +2632,25 @@ function spaceScene(canvas,nodes,links,onPick){
   if(options.remember)options.remember({pick:active.key,ids:comparing?idsOf():null,exact:comparing&&el('#exact').checked})
  }
  function pauseFilm(){
-  clearTimeout(clock);clock=0;slideTimers.forEach(clearTimeout);slideTimers=[]
-  el('#replay').innerHTML=icon('play')+(frameIndex<0?'时光回放':frameIndex===frames.length-1?'重播':'继续')
+  clearTimeout(clock);clock=0
+  if(returning){
+   returning.cancel();returning=null
+   if(!lens.hidden)scene.framePhoto(shotNode)
+  }
+  if(playingNode&&!completed)roll?.still()
+  el('#replay').innerHTML=icon('play')+(frameIndex<0?'时光回放':completed?'重播':'继续')
  }
  function showFrame(index){
   const m=frames[index]
   if(!m)return
-  foldPhoto();frameIndex=index;playingNode=m.node
+  foldPhoto();completed=false;frameIndex=index;playingNode=m.node
   const subset=frames.slice(Math.max(0,index-43),index+1)
   const shown=new Set(subset.flatMap(item=>[item.node,...item.people]))
   const edges=subset.flatMap(item=>item.people.map(person=>[person,item.node]))
   totals(shown.size-subset.length,subset.length)
   el('.relation').textContent=(index>=44?'最近 44 顿 · ':'')+edges.length+' 条关系'
   if(cut)el('#scope').textContent='自定义回忆 · '+frames.length+' 顿'
-  scene.focus(m.node,[...shown],edges,[m.node])
+  scene.focus(m.node,[...shown],edges,[m.node],null,index)
   loadThumbs([m.node,...shown])
   el('#moment').value=index
   el('#moment').setAttribute('aria-valuetext',m.node.label)
@@ -2570,8 +2681,8 @@ function spaceScene(canvas,nodes,links,onPick){
  el('#replay').onclick=()=>{
   if(clock)return pauseFilm()
   play(false)
-  if(playingNode&&!finale.open&&frameIndex>=0&&frameIndex<frames.length-1)return startClock()
-  if(frameIndex===frames.length-1)frameIndex=-1
+  if(playingNode&&!finale.open&&frameIndex>=0&&!completed)return startClock()
+  if(completed)frameIndex=-1
   tick()
  }
  el('#endFilm').onclick=endFilm
@@ -2607,7 +2718,7 @@ function spaceScene(canvas,nodes,links,onPick){
  presetButtons()
  let via=0
  function choose(n){
-  if(playingNode&&n.type==='meal'&&shotList(n.rows[0]).length)return viewPhoto(n,n===playingNode?slide:0)
+  if(playingNode&&n.type==='meal'&&shotList(n.rows[0]).length)return viewPhoto(n,n===playingNode?Math.max(0,slide):0)
   if(cut&&playingNode){if(n.type==='meal'){host.close();visit(n.rows[0].id)}return}
   endFilm()
   if(inline){

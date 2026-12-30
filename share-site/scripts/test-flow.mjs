@@ -14,6 +14,38 @@ for(const [page,script] of [['/edit','editor'],['/','guest']]){
 const source=await readFile(new URL('../worker/editor.js',import.meta.url),'utf8')
 const part=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)))
 const {matching}=vm.runInNewContext(part('function matching(records','function filterCount(){')+';({matching})')
+// Exercise the actual replay cues with a deterministic clock, including cancellation during exit.
+{
+ let pending,exits=0,cancelled=0,finales=0,advanced=0
+ const lens={hidden:false,animate(){exits++;return {cancel(){cancelled++}}}}
+ const scene={framePhoto(n){scene.current=n}}
+ const runner=vm.runInNewContext(
+  "let frames=[{},{}],frameIndex=0,clock=0,completedFlag=false,playingNode={},shotNode=playingNode,quiet=false;"+
+  part(" const timing={arrive:"," function photoRoll(m){")+
+  part(" function pauseFilm(){"," function showFrame(index){")+
+  "({retract,pauseFilm,finish(){frameIndex=1;retract()},complete(){return completed}})",
+  {lens,scene,icon:()=>'',el:()=>({}),tick(){advanced++},finishFilm(){finales++},
+   foldPhoto(){lens.hidden=true},setTimeout(fn,ms){pending={fn,ms};return 1},clearTimeout(){pending=null}})
+ runner.retract()
+ assert.equal(exits,1)
+ assert.equal(scene.current,null)
+ assert.equal(advanced,0)
+ assert.ok(pending.ms>0)
+ runner.pauseFilm()
+ assert.equal(pending,null)
+ assert.equal(cancelled,1)
+ assert.ok(scene.current)
+ runner.retract();pending.fn()
+ assert.equal(advanced,1)
+ assert.equal(lens.hidden,true)
+ lens.hidden=false
+ runner.finish()
+ assert.equal(finales,0)
+ pending.fn()
+ assert.ok(runner.complete())
+ assert.equal(finales,1)
+ console.log('PASS replay folds, interrupted exit, advance and final receipt order')
+}
 const visit=(id,shop,date,...ids)=>({id,shop,date,members:ids.map(id=>({id})),count:ids.length})
 const dates=['2026-02-05','2026-02-06','2026-02-07']
 const history=[visit(1,'甲',dates[0],1,2),visit(2,'甲',dates[1],1,2,3),visit(3,'甲',dates[1],1,2),visit(4,'乙',dates[2],1,2,4)]
