@@ -6,7 +6,7 @@ import worker from '../dist/server/index.js'
 const source=await readFile(new URL('../worker/graph.js',import.meta.url),'utf8')
 const piece=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b))
 const functions=piece('function model(records)','const {all,links}=model')+piece('function arrange','function spaceScene')
-const {model,arrange,rotate,swivel}=vm.runInNewContext(functions+';({model,arrange,rotate,swivel})',{colors:{},paths:{},Path2D:class{}})
+const {model,arrange,rotate,swivel,relationships}=vm.runInNewContext(functions+';({model,arrange,rotate,swivel,relationships})',{colors:{},paths:{},Path2D:class{}})
 const member=id=>({id,name:'同名'})
 const records=[{id:1,date:'2026-04-11',shop:'甲',members:[member(1),member(2)]},
  {id:2,date:'2026-04-11',shop:'甲',members:[member(1)]},{id:3,date:'2026-04-12',shop:'乙',members:[]}]
@@ -16,6 +16,23 @@ assert.equal(links.length,6)
 assert.equal(all.get('shop:甲').rows.length,2)
 assert.equal(all.get('person:2').rows.length,1)
 assert.notEqual(records[0].node.label,records[1].node.label)
+const connect=relationships(links)
+const start=all.get('person:1'),other=all.get('person:2'),place=all.get('shop:甲')
+assert.equal(connect(start,place).options.length,2)
+const route=connect(start,place).path
+const layout=arrange([...all.values()],links,place,route)
+assert.ok(layout.get(start)[0]<layout.get(route[1])[0]&&layout.get(route[1])[0]<0)
+assert.equal(connect(start,other).path[1],records[0].node)
+assert.equal(connect(other,records[1].node).path.length,4)
+assert.equal(connect(start,records[0].node).path.length,2)
+assert.equal(connect(start,records[2].node).path.length,0)
+assert.equal(connect(undefined,start).path[0],start)
+assert.equal(connect(start,start).path.length,1)
+for(const a of all.values())for(const b of all.values()){
+ const {path}=connect(a,b)
+ for(let i=1;i<path.length;i++)assert.ok(links.some(edge=>edge.includes(path[i-1])&&edge.includes(path[i])))
+}
+console.log('PASS real paths, alternate shared meals, indirect and disconnected jumps')
 for(const focus of all.values()){
  const positions=arrange([...all.values()],links,focus)
  assert.equal(positions.size,all.size)

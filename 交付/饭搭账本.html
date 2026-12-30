@@ -2126,12 +2126,45 @@ function orbitGraph({meals,scope,visit}){
   }
   return {all,links}
  }
- const {all,links}=model(meals),list=Array.from(all.values())
+ // The visit history is separate from the path supported by the current diary.
+ function relationships(edges){
+  const adj=new Map()
+  function add(a,b){
+   if(!adj.has(a))adj.set(a,new Set())
+   adj.get(a).add(b)
+  }
+  for(const [a,b] of edges){add(a,b);add(b,a)}
+  return (start,end)=>{
+   if(!start||start===end)return {path:[end],options:[]}
+   const options=[...adj.get(start)||[]].filter(v=>v.type==='meal'&&adj.get(end)?.has(v))
+   if(options.length)return {path:[start,options[0],end],options}
+   const seen=new Map([[start,null]]),queue=[start]
+   for(const node of queue){
+    for(const next of adj.get(node)||[]){
+     if(seen.has(next))continue
+     seen.set(next,node)
+     if(next===end){
+      const path=[]
+      for(let v=end;v;v=seen.get(v))path.push(v)
+      return {path:path.reverse(),options}
+     }
+     queue.push(next)
+    }
+   }
+   return {path:[],options}
+  }
+ }
+ function relation(a,b){
+  if(a.type==='person')return '参加'
+  if(a.type==='shop')return '接待'
+  return b.type==='shop'?'用餐于':'参与者'
+ }
+ const {all,links}=model(meals),list=Array.from(all.values()),connect=relationships(links)
  const home=list.filter(n=>n.type==='person').sort((a,b)=>b.rows.length-a.rows.length)[0]||meals[0].node
 
 
 // Layout is expressed in world space. Keep the selected node at the origin.
-function arrange(nodes, links, focus) {
+function arrange(nodes, links, focus, route=[]) {
  const near = new Set()
  for (const [a,b] of links) {
   if (a===focus) near.add(b)
@@ -2146,8 +2179,14 @@ function arrange(nodes, links, focus) {
    places.set(n,[Math.cos(angle)*radius,Math.sin(angle)*radius,z*radius])
   })
  }
- ring(close,far.length?.57:.82,-Math.PI/2+.18)
- ring(far,1,-Math.PI/2-.2)
+ // A single turn reads left to right: origin, shared meal, destination.
+ const preferred=route.slice(0,-1).reverse()
+ const rank=n=>preferred.includes(n)?preferred.indexOf(n):Infinity
+ if(preferred.length){
+  close.sort((a,b)=>rank(a)-rank(b));far.sort((a,b)=>rank(a)-rank(b))
+ }
+ ring(close,far.length?.57:.82,preferred.length?Math.PI+.22:-Math.PI/2+.18)
+ ring(far,1,preferred.length>1?Math.PI-.14:-Math.PI/2-.2)
  return places
 }
 function swivel(start,end,p){
@@ -2177,10 +2216,12 @@ function spaceScene(canvas,nodes,links,onPick){
  }
  const observer=new ResizeObserver(resize)
  observer.observe(canvas);resize()
- function focus(node,group,edges){
+ let route=[],lit=new Set(),pulse=0
+ function focus(node,group,edges,path){
+  route=path;lit=new Set(path);pulse=elapsed
   nodes=group;links=edges
   from=new Map(nodes.map(n=>[n,n.world?rotate(n.world,yaw,pitch):[0,0,0]]))
-  selected=node;targets=arrange(nodes,links,node);transition=performance.now()
+  selected=node;targets=arrange(nodes,links,node,path);transition=performance.now()
   for(const n of nodes)n.trail=[]
   vx=vy=yaw=pitch=0;goal=1;hover=null;redraw()
  }
@@ -2227,13 +2268,37 @@ function spaceScene(canvas,nodes,links,onPick){
   const g=ctx.createLinearGradient(a.x,a.y,b.x,b.y)
   g.addColorStop(0,a.color);g.addColorStop(1,b.color)
   ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.quadraticCurveTo(x,y,b.x,b.y)
-  ctx.strokeStyle=g;ctx.globalAlpha=hot?.99:direct?.72:hover?.09:.26;ctx.lineWidth=hot?2:direct?1.35:.86;ctx.stroke()
-  if((direct||hot)&&!reduced.matches){
+  ctx.strokeStyle=g;ctx.globalAlpha=hot?.99:route.length>1?(direct?.28:.12):direct?.72:hover?.09:.26;ctx.lineWidth=hot?2:direct?1.35:.86;ctx.stroke()
+  if((direct&&route.length<2||hot)&&!reduced.matches){
    const t=(elapsed*.00023+i*.382)%1,u=1-t
    const px=a.x*u*u+2*x*t*u+b.x*t*t,py=a.y*u*u+2*y*t*u+b.y*t*t
    halo(px,py,9,a.color,'cc');circle(px,py,1.9);ctx.fillStyle='#ffffff';ctx.fill()
   }
   ctx.globalAlpha=1
+ }
+ function trace(a,b,i){
+  const dx=b.x-a.x,dy=b.y-a.y
+  const bend=i%2?-.13:.13,x=(a.x+b.x)/2-dy*bend,y=(a.y+b.y)/2+dx*bend
+  const g=ctx.createLinearGradient(a.x,a.y,b.x,b.y)
+  g.addColorStop(0,a.color);g.addColorStop(.53,'#edfffa');g.addColorStop(1,b.color)
+  ctx.save();ctx.strokeStyle=g
+  ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.quadraticCurveTo(x,y,b.x,b.y)
+  ctx.globalAlpha=.16;ctx.lineWidth=8;ctx.stroke()
+  ctx.globalAlpha=.96;ctx.lineWidth=2.3;ctx.stroke()
+  const point=t=>[(1-t)**2*a.x+2*(1-t)*t*x+t*t*b.x,(1-t)**2*a.y+2*(1-t)*t*y+t*t*b.y]
+  const progress=(Math.max(0,elapsed-pulse-540)/740)%(route.length-.55)-i
+  if(!reduced.matches&&progress>=0&&progress<=1){
+   const [px,py]=point(progress)
+   halo(px,py,17,'#adfff1','dd');circle(px,py,3.2);ctx.fillStyle='#fff';ctx.fill()
+  }
+  if(Math.hypot(dx,dy)>a.r+b.r+32){
+   const [mx,my]=point(.5)
+   ctx.translate(mx,my);ctx.rotate(Math.atan2(dy,dx))
+   ctx.beginPath();ctx.moveTo(-5,-5);ctx.lineTo(2,0);ctx.lineTo(-5,5)
+   ctx.strokeStyle='#082837';ctx.lineWidth=5;ctx.stroke()
+   ctx.strokeStyle='#ecffff';ctx.lineWidth=2.4;ctx.stroke()
+  }
+  ctx.restore()
  }
  function draw(time){
   frame=0
@@ -2281,12 +2346,24 @@ function spaceScene(canvas,nodes,links,onPick){
    }
   }
   const order=nodes.slice().sort((a,b)=>a.z-b.z)
-  for(let i=0;i<links.length;i++)thread(links[i][0],links[i][1],i)
-  for(const n of order)if(n!==selected)bead(n)
+  const tracing=route.length>1
+  for(let i=0;i<links.length;i++){
+   const [a,b]=links[i]
+   if(tracing&&lit.has(a)&&lit.has(b))continue
+   thread(a,b,i)
+  }
+  for(const n of order)if(n!==selected&&!lit.has(n)){
+   ctx.globalAlpha=tracing&&n!==hover?.58:1;bead(n);ctx.globalAlpha=1
+  }
+  for(let i=1;i<route.length;i++)trace(route[i-1],route[i],i-1)
+  for(const n of route)if(n!==selected){
+   bead(n);circle(n.x,n.y,n.r+5);ctx.strokeStyle=n.color;ctx.lineWidth=1.4;ctx.stroke()
+  }
+  ctx.lineWidth=1
   bead(selected)
   const boxes=[]
   ctx.textAlign='center';ctx.textBaseline='middle'
-  const sequence=[selected,...(hover&&hover!==selected?[hover]:[]),...order.reverse().filter(n=>n!==selected&&n!==hover)]
+  const sequence=[...new Set([selected,hover,...route,...order.reverse()].filter(Boolean))]
   for(const n of sequence){
    n.box=null
    const active=n===selected,hot=n===hover,size=active?16:hot?14:width<500?12:14
@@ -2302,7 +2379,7 @@ function spaceScene(canvas,nodes,links,onPick){
      nodes.some(o=>o!==n&&Math.abs(o.x-x)<o.r+half&&Math.abs(o.y-y)<o.r+h)))continue
     boxes.push(n.box={x,y,half,h})
     ctx.lineWidth=4;ctx.lineJoin='round';ctx.strokeStyle='#07101fe6';ctx.strokeText(label,x,y)
-    ctx.fillStyle=active||hot?'#ffffff':'#deebf9';ctx.fillText(label,x,y);break
+    ctx.fillStyle=active||hot?'#ffffff':lit.has(n)?n.color:tracing?'#98aabc':'#deebf9';ctx.fillText(label,x,y);break
    }
   }
   if(!reduced.matches||spin||Math.abs(vx)+Math.abs(vy)>.0001)redraw()
@@ -2391,6 +2468,32 @@ function spaceScene(canvas,nodes,links,onPick){
  .line small{display:block;color:var(--dim);font-size:12px;margin-top:2px}
  .line>svg{margin-left:auto;color:#98afc5;width:15px}
  #items{padding-bottom:4px}
+ #route,#trail{display:flex;flex:none;align-items:center;gap:8px;max-width:100%;font-size:13px;min-width:0}
+ #route{padding:8px 0 0;margin:0 24px 0 30px;color:var(--dim)}
+ #steps,#trail{display:flex;align-items:center;overflow:auto;scrollbar-width:thin;scrollbar-color:#35516b transparent;white-space:nowrap}
+ #steps{gap:7px;min-width:0}
+ #steps>* ,#trail>*,#switch{flex:none}
+ #steps button,#steps b,#trail button,#trail b{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:9px;min-height:32px;background:#152739;border:1px solid #8bc1d933;font-weight:500;max-width:215px}
+ #steps b{background:#142d34;border-color:#7affe277}
+ #steps span,#trail span{overflow:hidden;text-overflow:ellipsis}
+ #steps em{font-size:12px;font-style:normal;color:#b0c6d7}
+ #steps em:after{content:' ›';font-size:17px;color:#88ffde}
+ #steps button:hover,#trail button:hover{background:#224057}
+ #switch{margin-left:auto;padding:0 10px;min-height:32px;border:1px solid #ffcb773e;color:#ffda97;background:#ffcb7709;font-size:12px}
+ #trail{color:var(--dim);font-size:12px;gap:5px;max-width:calc(100% - 20px)}
+ #trail button,#trail b{min-height:26px;border:0;background:none;padding:1px 5px;color:#c4d8e9}
+ #trail b{color:var(--mint)}
+ footer{gap:10px;padding-bottom:14px}
+ .bar{margin-top:12px}
+ @media(max-width:800px){
+  #route{margin:0 10px;gap:6px;font-size:12px}
+  #steps button,#steps b{padding:3px 6px;max-width:145px}
+  #steps{gap:4px}
+  #steps svg{display:none}
+  #switch{padding:0 6px}
+  #trail{display:none}
+ }
+ @media(max-height:480px){#trail{display:none}#route{padding-top:2px}}
  @media(max-width:800px){
   header{gap:8px;padding:9px 12px;min-height:60px}
   h1{font-size:16px;white-space:nowrap}.brand{width:30px;height:30px;border-radius:9px;flex:none}.brand svg{width:20px;height:20px}
@@ -2412,8 +2515,10 @@ function spaceScene(canvas,nodes,links,onPick){
    <button id="exit" title="关闭图谱" aria-label="关闭图谱">${icon('close')}</button>
   </header>
   <div class="body"><section class="left">
-   <div class="bar"></div><canvas tabindex="0" aria-label="关系图，方向键旋转，搜索可定位节点"></canvas>
-   <footer><p>拖动旋转　·　滚轮缩放　·　点击节点切换中心</p><div class="tools">
+   <div class="bar"></div>
+   <nav id="route" aria-label="本次跳转关系" aria-live="polite"><div id="steps"></div><button id="switch" hidden></button></nav>
+   <canvas tabindex="0" aria-label="关系图，方向键旋转，搜索可定位节点"></canvas>
+   <footer><nav id="trail" aria-label="浏览足迹" hidden></nav><p>拖动旋转　·　滚轮缩放　·　点击节点查看跳转关系</p><div class="tools">
    <button id="back" title="回到上一节点" aria-label="回到上一节点">${icon('back')}</button>
    <button id="minus" title="缩小" aria-label="缩小">${icon('minus')}</button>
    <button id="plus" title="放大" aria-label="放大">${icon('plus')}</button>
@@ -2469,18 +2574,68 @@ function spaceScene(canvas,nodes,links,onPick){
    n.rows.map(r=>button(r.node,r.shop,r.date+'  ·  '+r.count+' 人'))))
   el('#back').disabled=!history.length
  }
- function pick(n,save=true){
-  if(active&&save&&active!==n)history.push(active)
+ let via=0
+ function rewind(index){
+  const {node,choice}=history[index]
+  history.length=index
+  pick(node,false,choice)
+ }
+ function pathsUI(path,options){
+  const steps=el('#steps'),trail=el('#trail'),switcher=el('#switch')
+  steps.replaceChildren();trail.replaceChildren()
+  const start=history.at(-1)?.node
+  function label(n,current,action,compact=false){
+   const item=document.createElement(current?'b':'button')
+   if(!compact)item.innerHTML=icon(n.type)
+   const text=document.createElement('span')
+   text.textContent=n.type==='meal'?n.label+(compact?'':' · '+n.rows[0].shop):n.label
+   item.append(text);item.title=n.title
+   if(!compact)item.style.color=n.color
+   if(!current)item.onclick=action
+   else item.setAttribute('aria-current','step')
+   return item
+  }
+  const chain=path.length?path:[start,active]
+  for(const [i,n] of chain.entries()){
+   if(i){
+    const verb=document.createElement(path.length?'em':'span')
+    verb.textContent=path.length?relation(chain[i-1],n):'当前范围内无关联'
+    steps.append(verb)
+   }
+   steps.append(label(n,n===active,()=>i===0?rewind(history.length-1):pick(n)))
+  }
+  if(!start)steps.append('点人、聚餐或饭店，查看关联')
+  switcher.hidden=options.length<2
+  if(!switcher.hidden){
+   switcher.textContent='换一顿 '+(via+1)+'/'+options.length
+   switcher.onclick=()=>pick(active,false,(via+1)%options.length)
+  }
+  el('footer p').hidden=!!start;trail.hidden=!start
+  if(start){
+   trail.append('足迹')
+   history.forEach(({node},i)=>{trail.append(label(node,false,()=>rewind(i),true),'›')})
+   trail.append(label(active,true,null,true))
+   trail.scrollLeft=trail.scrollWidth
+  }
+  steps.scrollLeft=steps.scrollWidth
+ }
+ function pick(n,save=true,choice=0){
+  if(save&&active===n)return
+  if(active&&save)history.push({node:active,choice:via})
   active=n
+  const {path,options}=connect(history.at(-1)?.node,n)
+  via=options.length?choice%options.length:0
+  if(options.length)path[1]=options[via]
+  pathsUI(path,options)
   // Keep all records searchable while limiting the number of live trajectories.
-  const visible=new Set([n])
+  const visible=new Set([n,...path.slice(-44)])
   const add=m=>{for(const p of [m.node,m.place,...m.people])if(visible.size<44)visible.add(p)}
   for(const m of n.rows)add(m)
   for(const m of meals)add(m)
   const drawLinks=links.filter(([a,b])=>visible.has(a)&&visible.has(b))
   el('.relation').textContent=(visible.size<list.length?'显示 '+visible.size+' / '+list.length+' 个节点 · ':'')+drawLinks.length+' 条关系'
   scene??=spaceScene(el('canvas'),[...visible],drawLinks,pick)
-  scene.spin(spinning);scene.focus(n,[...visible],drawLinks);side()
+  scene.spin(spinning);scene.focus(n,[...visible],drawLinks,path.slice(-44));side()
   el('aside').scrollTop=0
   if(!matchMedia('(prefers-reduced-motion:reduce)').matches)el('aside').animate([{opacity:.55,transform:'translateY(6px)'},{opacity:1,transform:'none'}],{duration:280})
   loadThumbs([n,...visible])
@@ -2539,7 +2694,7 @@ function spaceScene(canvas,nodes,links,onPick){
   if(e.key==='Enter'&&!e.isComposing)el('#matches button')?.click()
   if(e.key==='ArrowDown'){e.preventDefault();el('#matches button')?.focus()}
  }
- el('#back').onclick=()=>{if(history.length)pick(history.pop(),false)}
+ el('#back').onclick=()=>{if(history.length)rewind(history.length-1)}
  el('#reset').onclick=()=>{play(false);history.length=0;pick(home,false)}
  el('#spin').onclick=()=>play(!spinning)
  el('#plus').onclick=()=>scene.scale(1.2)
