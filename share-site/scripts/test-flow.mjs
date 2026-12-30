@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import vm from 'node:vm'
+import worker from '../dist/server/index.js'
+const get=async path=>(await worker.fetch(new Request('https://example.test'+path),{})).text()
+for(const [page,script] of [['/edit','editor'],['/','guest']]){
+ const html=await get(page)
+ const file=html.match(/src="(\/(?:editor|guest)-[a-f0-9]{16}\.js)"/)?.[1]
+ assert.ok(file?.startsWith('/'+script+'-'))
+ const code=await get(file)
+ assert.equal(code,await get('/'+script+'.js'))
+ assert.match(code,/function syncTimeline/)
+}
 const source=await readFile(new URL('../worker/editor.js',import.meta.url),'utf8')
 const part=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)))
 const {billFields,issueStats}=vm.runInNewContext(
