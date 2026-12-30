@@ -74,6 +74,22 @@ export default {
     }
     const teamPass=hour=>digest('team-session-v1:'+hour+':'+env.TEAM_LOGIN)
     const hour=Math.floor(Date.now()/3600000)
+    // The domestic viewer uses the same authenticated, read-only team protocol.
+    // No cookies, owner endpoints, other journals or writes are exposed to it.
+    const viewer=req.headers.get('Origin')
+    if(env.TEAM_LOGIN && (viewer==='https://workbuddy-space-static.codebuddy.work'||viewer==='null') &&
+       (path==='/api/team'||path.startsWith('/api/open/'))){
+      const board=JSON.parse(JSON.parse(env.TEAM_LOGIN).box).work
+      if(path==='/api/team'||path==='/api/open/'+board){
+        headers.set('Access-Control-Allow-Origin',viewer)
+        headers.set('Access-Control-Allow-Methods','POST, OPTIONS')
+        headers.set('Access-Control-Allow-Headers','x-proof, x-team, x-team-version, x-photo')
+        headers.set('Access-Control-Expose-Headers','x-team-version')
+        headers.set('Access-Control-Max-Age','600')
+        headers.set('Vary','Origin')
+        if(req.method==='OPTIONS')return send(204)
+      }
+    }
     if(path==='/api/team'){
       if(req.method!=='POST')return send(405)
       if(!env.TEAM_LOGIN)return send(503)
@@ -884,7 +900,7 @@ header:has(#journalTabs button:nth-child(6)) .tools .status{display:none}
 #ticket #login{padding:24px;font-size:16px}#login input{margin:10px 0 16px;padding:12px}
 #login button{background:var(--green);padding:10px;color:white;width:100%}
 #msg:not(:empty){margin-top:8px;color:var(--warn)}
-#bookBadge{font-size:14px}#lock{color:#4a625a}
+#bookBadge{font-size:14px}
 #entry .diner label{cursor:default}#entry .field input{min-width:0;width:100%}
 #entry .diner input[type=checkbox]{pointer-events:none;accent-color:#10654c}
 #entry .diner .fee-input{padding:6px 9px;font-weight:600}
@@ -944,7 +960,7 @@ header:has(#journalTabs button:nth-child(6)) .tools .status{display:none}
  #bookBadge{display:none}header.between{column-gap:7px;min-height:62px}
  h1{font-size:18px}.logo{width:32px;height:32px}
  .top-actions button{padding:6px;font-size:13px}
- #viewMode{padding:6px 9px}#lock{display:none}
+ #viewMode{padding:6px 9px}
  #sheet :is(td,th){padding:7px 6px}#sheet tr>:first-child{min-width:102px}
  #sheet .share{min-width:70px}
  #sheet td .fee-input{min-width:55px;width:100%;height:auto;line-height:1.6;padding:4px}
@@ -960,8 +976,8 @@ header:has(#journalTabs button:nth-child(6)) .tools .status{display:none}
 #entry input[type=checkbox]:checked:after{content:'';position:absolute;width:5px;height:10px;top:0;left:5px;transform:rotate(40deg);border:solid white;border-width:0 2px 2px 0}
 #photoRail button{background-size:100% 100%;background-size:cover}
 @media(max-width:600px){
- #lock{display:inline-flex;align-items:center;justify-content:center;font-size:0;min-width:29px}
- #lock:before{content:'锁定';font-size:13px}
+
+
  #sheet table{font-size:12px;min-width:0}
  #sheet th,#sheet td{min-width:0;font-size:12px;padding:8px 2px;text-align:center}
  #sheet tr>:first-child{padding-left:6px;text-align:left;min-width:76px;width:26%;white-space:normal}
@@ -1009,8 +1025,8 @@ header.between{justify-content:flex-start}
  #ownerEntry{font-size:13px;padding:4px}
  #guestActions{flex-wrap:nowrap}
  #guestActions button{padding-inline:4px}
- #guestActions #lock{font-size:0}
- #lock:before{content:'锁定';font-size:13px}
+
+
  header:has(#journey:not([hidden])) #ownerEntry{display:none}
  #guestActions .icon{display:none}
  #guestActions #sharePage{white-space:nowrap}
@@ -1024,17 +1040,27 @@ header.between{justify-content:flex-start}
  #tablePanel #toggleSheet{font-size:14px;gap:3px}
  .filters .segment button{padding-inline:6px}
 }
+</style><style>
+#billBox{margin:12px 0;border:1px solid #d8e8df;border-radius:14px;background:#f6faf7;padding:11px 13px;text-align:left}
+#billBox .billHead{background:transparent;display:flex;width:100%;align-items:center;gap:6px;color:#0d594a;padding:0;min-height:26px;font-size:15px}
+#billBox .billHead span{margin-left:auto;font-size:13px}
+.billGroup{display:flex;flex-wrap:wrap;gap:7px;color:#60766d;font-size:13px;margin-top:8px}
+.billGroup button{display:flex;align-items:center;background:#fff;border:1px solid #dfe9e5;gap:7px;padding:5px 9px 5px 5px;border-radius:9px;font-size:12px;color:#22584a}
+.billGroup img{width:34px;height:46px;object-fit:cover;object-position:top;border-radius:5px}
+#sheet button.billTag{display:inline-flex;align-items:center;gap:3px;border-radius:6px;background:#fcf1da;color:#834d0c;font-size:12px;padding:3px 7px;margin:4px 0}
+#photoViewer #largePhoto.billLarge{max-height:70dvh;overflow:auto;width:min(82vw,590px);align-items:start}
+#photoViewer .billLarge img{cursor:zoom-in}
+#photoViewer .billLarge img.billZoom{cursor:zoom-out;width:100%;height:auto;max-height:none}
 </style></head>
 <body data-tone="work"><div class="page">
 <header class="between"><div class="brand"><span class="logo" data-icon="bowl"></span><h1>饭搭日记</h1></div>
 <nav id="journey" aria-label="主要功能" hidden>
  <button id="diary" data-icon="book" aria-current="page">日记</button>
  <button id="openGraph" data-icon="graph" aria-haspopup="dialog">图谱</button>
- <button id="memories" data-icon="envelope" aria-haspopup="dialog">回忆</button>
 </nav>
 <a id="ownerEntry" href="/edit" class="ghost" style="text-decoration:none" hidden>去记账</a>
 <span id="bookBadge" hidden></span><div class="flex top-actions" id="guestActions" hidden>
-<button id="lock" class="tiny">锁定日记</button><button id="sharePage" class="ghost" data-icon="copy">复制链接</button>
+<button id="sharePage" class="ghost" data-icon="copy">复制链接</button>
 <button id="showShares" class="ghost" aria-expanded="false" hidden>显示分摊</button><button id="viewMode" class="primary" data-icon="play">一起看</button></div></header>
 <section id="ticket" hidden><div class="banner"><small>饭搭邀请函</small><h1>那些一起吃过的饭</h1></div>
 <div id="login"><form hidden autocomplete="off"><label><span id="prompt">查看口令</span><input id="code" type="password" placeholder="输入朋友发来的口令" maxlength="48" required></label><button>打开日记</button></form>
@@ -1049,7 +1075,7 @@ header.between{justify-content:flex-start}
 <div class="roster"><div class="between"><div class="flex"><h3>参与人</h3><span id="selectedCount"></span></div><small id="each">个人分摊</small></div>
 <div id="diners"></div></div>
 <button class="memory-button" id="photosJump" data-act="gallery" data-icon="camera"><span id="photoCount"></span><span data-icon="next"></span></button>
-<div id="photoRail"></div>
+<div id="photoRail"></div><div id="billBox" hidden></div>
 <button id="ledgerButton" class="primary" data-icon="copy">复制这顿分摊</button>
 </section><section id="right">
  <div class="summary">
@@ -1057,6 +1083,7 @@ header.between{justify-content:flex-start}
    <div class="segment"><button data-act="period" data-mode="week">本周</button><button data-act="period" data-mode="month">本月</button><button data-act="period" data-mode="all">全部</button></div>
    <div class="flex range"><button aria-label="上一期" data-act="prev" data-icon="prev"></button><span id="range"></span><button aria-label="下一期" data-act="next" data-icon="next"></button></div>
    <button type="button" id="issueButton" data-icon="book" aria-haspopup="dialog">月刊</button>
+   <button id="pickGroup" type="button" data-icon="people" aria-pressed="false" aria-controls="orbStage" aria-expanded="false" title="勾选姓名，查看共同参加的饭局" hidden><span>多人高亮</span></button>
   </div>
   <div class="memory-title" aria-live="polite"><h2 id="headline"></h2><div id="highlights"></div></div>
   <div class="glimmers" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
@@ -1087,7 +1114,7 @@ header.between{justify-content:flex-start}
   <div id="sheetFold" inert><div><div id="sheet"></div></div></div>
  </section>
 
- 
+
 </section>
 </main></section></div>
 <!-- shared monthly poster -->
@@ -1162,12 +1189,12 @@ function reset(){
  originals.clear()
  $('#saveImage').removeAttribute('href')
  stream.hidden=true;$('#guestActions').hidden=true;$('#bookBadge').hidden=true
- $('#photoViewer').close();$('#main').dataset.compact='false'
+ $('#photoViewer').close();billList=[];billPosition=-1;$('#billBox').replaceChildren();$('#main').dataset.compact='false'
  document.body.classList.remove('together');$('#showShares').hidden=true
  $('#viewMode').innerHTML=icon('play')+'一起看'
  data=null;rows=[];albums=[];$('#sheet').replaceChildren();$('#paperCover').replaceChildren();$('#storyContent').replaceChildren();$('#photoRail').replaceChildren();$('#diners').replaceChildren();$('#largePhoto').replaceChildren()
  $('#date').value=$('#shop').value=$('#amount').value=''
- $('#ticket').hidden=false;$('#lock').hidden=true;$('#msg').textContent='';form.reset()
+ $('#ticket').hidden=false;$('#msg').textContent='';form.reset()
  $('#hint').hidden=form.hidden=$('#loading').hidden=true
  $('#invite').value=''
  $('#login form button').disabled=false
@@ -1501,7 +1528,7 @@ function show(payload,previous){
  $('#entryMark').innerHTML=badge
  $('#bookBadge').innerHTML=badge+' <span>'+data.meals.length+'</span>'
  $('#ownerEntry').hidden=true
- $('#journey').hidden=false;$('#bookBadge').hidden=false;$('#ticket').hidden=true;stream.hidden=false;$('#lock').hidden=false;$('#guestActions').hidden=false
+ $('#journey').hidden=false;$('#bookBadge').hidden=false;$('#ticket').hidden=true;stream.hidden=false;$('#guestActions').hidden=false
  $('#sharePage').hidden=!!location.hash&&!parse(location.hash)?.[2]
  if(!location.hash)$('#sharePage').textContent='复制网址'
  mode=data.meals[0].date.slice(0,7)===data.meals.at(-1).date.slice(0,7)?'month':'all'
@@ -1560,9 +1587,9 @@ function renderOrbit(){
  const stage=$('#orbStage'),empty=!rows.length
  stage.hidden=$('#orbitMeta').hidden=empty
  $('.summary').classList.toggle('hasOrbit',!empty)
- launchOrbit.disabled=$('#memories').disabled=$('#issueButton').disabled=empty
+ launchOrbit.disabled=$('#issueButton').disabled=empty
  $('#issueButton').hidden=!people.length
- $('#pickGroup').hidden=!people.length
+ $('#pickGroup').hidden=empty||!people.length
  if(empty)return
  const meals=rows.map(guestMeal)
  const days=1+Math.round((Date.parse(rows[0].date)-Date.parse(rows.at(-1).date))/86400000)
@@ -1575,10 +1602,6 @@ function renderOrbit(){
  mapView=orbitGraph({meals,scope:scopeLabel(),options:{mount:stage,highlight,onGroup,expand:selection=>showGraph(false,selection)}})
 }
 launchOrbit.onclick=$('#fullOrbit').onclick=()=>mapView?.open()
-$('#watch').onclick=$('#memories').onclick=()=>{
- if($('#watch').disabled)return toast($('#watch').title)
- showGraph(true,mapView?.selection())
-}
 $('#turnMap').onclick=()=>{
  if(!mapView)return
  const on=mapView.rotate()
@@ -1626,7 +1649,7 @@ $('#issueButton').onclick=()=>{
  $('#issueScope').replaceChildren(new Option(data.title))
  $('#issueScope').disabled=true
  poster.hidden=true
- recall.showModal()
+ recall.showModal();recall.scrollTop=0;$('#closeRecall').focus({preventScroll:true})
  turnIssue(rows[focus].date.slice(0,7))
 }
 $('#earlierIssue').onclick=()=>turnIssue(months()[months().indexOf(issueMonth)+1])
@@ -1638,6 +1661,7 @@ $('#saveIssue').onclick=()=>{
  link.click()
 }
 $('#closeRecall').onclick=()=>recall.close()
+recall.addEventListener('click',e=>{if(e.target===recall)recall.close()})
 recall.onclose=()=>{edition++;currentIssue=[];issuePhotos=[];poster.width=1200}
 function render(){
  const first=data.meals[0].date
@@ -1678,9 +1702,10 @@ function render(){
  const table=$('#sheet')
  $('#copyShares').hidden=!people.length
  $('#sheetTitle').textContent=people.length?'分摊明细':'聚餐明细'
- setText('#sheetMeta',rows.length+' 顿'+(hasTotal?' · '+money(sum(rows,m=>m.total)):''))
+ const billCount=rows.reduce((s,m)=>s+(m.bills?.length||0),0)
+ setText('#sheetMeta',rows.length+' 顿'+(hasTotal?' · '+money(sum(rows,m=>m.total)):'')+(billCount?' · '+billCount+' 张凭证':''))
  const body=rows.map((m,i)=>`<tr data-idx="${i}">
-  <td><button type="button" class="shop-btn truncate" title="${esc(m.shop)}">${esc(m.shop)}</button><small>${dateText(m.date).slice(mode==='all'?0:5)} · ${m.count} 人</small></td>
+  <td><button type="button" class="shop-btn truncate" title="${esc(m.shop)}">${esc(m.shop)}</button><small>${dateText(m.date).slice(mode==='all'?0:5)} · ${m.count} 人</small>${m.bills?.length?'<button class="billTag" data-bill="1">'+icon('receipt')+' 凭证 '+m.bills.length+'</button>':''}</td>
   ${hasTotal?'<td class="money" aria-label="'+money(m.total)+'">'+cash(m.total)+'</td>':''}
   ${people.map(n=>`<td class="share">${cents(m,n)==null?'<span class="miss">—</span>':'<span class="fee-input">'+cash(cents(m,n))+'</span>'}</td>`).join('')}
   <td class="edit">${m.images.length?'<button class="tiny" data-gallery="'+i+'" aria-label="查看这顿的照片">'+icon('picture')+' '+m.images.length+'</button>':'<span class="miss">—</span>'}</td></tr>`).join('')
@@ -1711,6 +1736,7 @@ function select(index,direction=1){
  $('#pageNo').textContent=pad(rows.length-focus)+' / '+pad(rows.length)
  $('#pager').hidden=rows.length<2
  $('#storyContent').innerHTML=`<h3>${esc(m.shop)}</h3><div class="guests">${icon('people')}<span>${named(m)?m.shares.map(p=>esc(p[0])).join('、'):m.count+' 人'} </span></div>${m.story?'<p class="excerpt">'+esc(m.story)+'</p>':''}`
+ drawBills(m)
  $('#editStory').hidden=!m.images.length
  $$('#sheet tbody tr').forEach((tr,i)=>tr.classList.toggle('picked',i===focus))
  motion($('#storyContent'),[{opacity:.2,transform:'translateX('+direction*18+'px)'},{opacity:1,transform:'none'}],370)
@@ -1727,6 +1753,64 @@ function cover(dir){
  revealCover(dir)
 }
 const dialog=$('#photoViewer')
+let billPosition=-1,billList=[]
+function drawBills(m){
+ billList=rows.flatMap(meal=>(meal.bills||[]).map((ref,i)=>({meal,ref,i})))
+ const box=$('#billBox')
+ box.hidden=!billList.length
+ box.replaceChildren()
+ if(!billList.length)return
+ const head=add(box,'button')
+ head.className='billHead'
+ head.innerHTML=icon('receipt')+'<strong>付款凭证</strong><span>全部 '+billList.length+' 张 ›</span>'
+ head.onclick=()=>openBill(0)
+ const group=add(box,'div')
+ group.className='billGroup'
+ if(!m.bills?.length){group.textContent='这顿饭还没有凭证';return}
+ for(const [i,ref] of m.bills.entries()){
+  const b=add(group,'button')
+  b.type='button';b.title=m.shop+' · 查看凭证 '+(i+1)
+  b.setAttribute('aria-label',b.title)
+  const image=add(b,'img');image.alt=''
+  const label=add(b,'span')
+  label.textContent='本顿凭证 '+(i+1)
+  b.onclick=()=>openBill(billList.findIndex(r=>r.meal===m&&r.i===i))
+  if(loadOriginal)loadOriginal(ref).then(url=>{if(b.isConnected)image.src=url}).catch(()=>{image.hidden=true})
+ }
+}
+async function openBill(index){
+ const rec=billList[index]
+ if(!rec||!loadOriginal)return
+ const {meal,ref,i}=rec
+ if(meal!==rows[focus])select(rows.indexOf(meal))
+ billPosition=index
+ const ticket=++viewerEpoch,link=$('#saveImage'),info=$('#photoNo'),large=$('#largePhoto')
+ $('#dialogTitle').textContent='付款凭证 '+(index+1)+' / '+billList.length
+ info.textContent=meal.date+' · '+meal.shop
+ $('#before').disabled=index===0
+ $('#after').disabled=index===billList.length-1
+ link.hidden=true;link.removeAttribute('href')
+ large.className='billLarge';large.textContent='正在加载凭证…'
+ if(!dialog.open)dialog.showModal()
+ try{
+  const url=await loadOriginal(ref)
+  if(ticket!==viewerEpoch||!dialog.open)return
+  const img=new Image()
+  img.alt=meal.shop+' · 付款凭证 '+(i+1)
+  img.title='点击放大或还原';img.src=url
+  img.onclick=()=>{img.classList.toggle('billZoom');large.scrollTop=0}
+  large.replaceChildren(img);large.scrollTop=0
+  await img.decode()
+  if(ticket!==viewerEpoch||!dialog.open)return
+  link.href=url;link.download=meal.date+'-'+meal.shop+'-凭证'+(i+1)+'.'+ref.type.split('/')[1]
+  link.textContent='保存凭证原图';link.hidden=false
+ }catch{
+  if(ticket!==viewerEpoch||!dialog.open)return
+  large.textContent='暂时无法加载凭证。'
+  const retry=add(large,'button');retry.textContent='重新加载';retry.onclick=()=>openBill(index)
+ }
+}
+
 async function openPhoto(i){
  if(!albums.length)return
  const ticket=++viewerEpoch
@@ -1761,12 +1845,12 @@ async function openPhoto(i){
  }
 }
 $('#saveImage').onclick=e=>{if(e.currentTarget.getAttribute('href')==='#'){e.preventDefault();openPhoto(viewer)}}
-function photoStep(n){if(albums[viewer+n]?.m===albums[viewer]?.m)openPhoto(viewer+n)}
+function photoStep(n){if(billPosition>=0)return openBill(billPosition+n);if(albums[viewer+n]?.m===albums[viewer]?.m)openPhoto(viewer+n)}
 $('#before').onclick=()=>photoStep(-1)
 $('#after').onclick=()=>photoStep(1)
 $('#closePhoto').onclick=()=>dialog.close()
 dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
-dialog.onclose=()=>{viewerEpoch++;$('#largePhoto').replaceChildren()}
+dialog.onclose=()=>{viewerEpoch++;billPosition=-1;$('#largePhoto').className='';$('#largePhoto').replaceChildren();$('#saveImage').removeAttribute('href')}
 let swipe
 $('#largePhoto').ontouchstart=e=>swipe=e.touches.length===1?e.touches[0].clientX:null
 $('#largePhoto').ontouchend=e=>{
@@ -1813,6 +1897,7 @@ stream.onclick=e=>{
  const b=e.target.closest('button'),tr=e.target.closest('tr[data-idx]')
  if(tr){
   select(+tr.dataset.idx)
+  if(b?.dataset.bill)return openBill(billList.findIndex(r=>r.meal===rows[focus]))
   if(b?.dataset.gallery!=null)openPhoto(albums.findIndex(a=>a.m===rows[focus]&&a.i===pic))
   else if(matchMedia('(max-width:820px)').matches)$('#album').scrollIntoView({block:'start',behavior:reduced.matches?'auto':'smooth'})
   return
@@ -1906,11 +1991,6 @@ form.onsubmit=e=>{
 }
 $('#visit').onclick=visit
 $('#invite').onkeydown=e=>{if(e.key==='Enter')visit()}
-$('#lock').onclick=()=>{
- const parts=parse(location.hash)
- history.replaceState(null,'',parts?'#'+parts[1]:'/')
- route()
-}
 let ownerPreview=false
 const startHome=()=>openHome(pairedBrowser,paired=>{ownerPreview=paired;route()})
 window.addEventListener('hashchange',startHome)

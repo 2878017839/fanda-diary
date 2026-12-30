@@ -9,97 +9,33 @@ for(const [page,script] of [['/edit','editor'],['/','guest']]){
  assert.ok(file?.startsWith('/'+script+'-'))
  const code=await get(file)
  assert.equal(code,await get('/'+script+'.js'))
- assert.match(code,/function syncTimeline/)
+ assert.match(code,/function syncSelection/)
 }
 const source=await readFile(new URL('../worker/editor.js',import.meta.url),'utf8')
 const part=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)))
-const {matching}=vm.runInNewContext(part('function matching(records','function filterCount(){')+';({matching})')
-// Exercise the actual replay cues with a deterministic clock, including cancellation during exit.
-{
- let pending,exits=0,cancelled=0,finales=0,advanced=0
- const lens={hidden:false,animate(){exits++;return {cancel(){cancelled++}}}}
- const scene={framePhoto(n){scene.current=n}}
- const runner=vm.runInNewContext(
-  "let frames=[{},{}],frameIndex=0,clock=0,completedFlag=false,playingNode={},shotNode=playingNode,quiet=false;"+
-  part(" const timing={arrive:"," function photoRoll(m){")+
-  part(" function pauseFilm(){"," function showFrame(index){")+
-  "({retract,pauseFilm,finish(){frameIndex=1;retract()},complete(){return completed}})",
-  {lens,scene,icon:()=>'',el:()=>({}),tick(){advanced++},finishFilm(){finales++},
-   foldPhoto(){lens.hidden=true},setTimeout(fn,ms){pending={fn,ms};return 1},clearTimeout(){pending=null}})
- runner.retract()
- assert.equal(exits,1)
- assert.equal(scene.current,null)
- assert.equal(advanced,0)
- assert.ok(pending.ms>0)
- runner.pauseFilm()
- assert.equal(pending,null)
- assert.equal(cancelled,1)
- assert.ok(scene.current)
- runner.retract();pending.fn()
- assert.equal(advanced,1)
- assert.equal(lens.hidden,true)
- lens.hidden=false
- runner.finish()
- assert.equal(finales,0)
- pending.fn()
- assert.ok(runner.complete())
- assert.equal(finales,1)
- console.log('PASS replay folds, interrupted exit, advance and final receipt order')
+for(const path of ['/','/edit']){
+ const html=await get(path)
+ assert.doesNotMatch(html,/id="(?:watch|memories|lock|revisit)"/)
+ assert.ok(html.indexOf('id="pickGroup"')>html.indexOf('id="issueButton"')&&html.indexOf('id="pickGroup"')<html.indexOf('id="orbStage"'))
+ assert.match(html,/aria-label="关闭月刊"/)
+ assert.match(html,/id="sheetFold" inert/)
+ const js=await get(path==='/'?'/guest.js':'/editor.js')
+ assert.doesNotMatch(js,/播放回忆|开始回放|时光回放|#memories|#watch/)
+ assert.match(js,/options:\{mount:stage,highlight,onGroup/)
 }
-const visit=(id,shop,date,...ids)=>({id,shop,date,members:ids.map(id=>({id})),count:ids.length})
-const dates=['2026-02-05','2026-02-06','2026-02-07']
-const history=[visit(1,'甲',dates[0],1,2),visit(2,'甲',dates[1],1,2,3),visit(3,'甲',dates[1],1,2),visit(4,'乙',dates[2],1,2,4)]
-const filter=q=>Array.from(matching(history,{ids:[],shops:[],...q}),m=>m.id)
-assert.deepEqual(filter({}),[1,2,3,4])
-assert.deepEqual(filter({ids:[1,2],from:dates[1],to:dates[1],shops:['甲']}),[2,3])
-assert.deepEqual(filter({ids:[1,2],from:dates[1],only:true}),[3])
-assert.deepEqual(filter({ids:[1,3],shops:['甲','乙']}),[2])
-assert.deepEqual(filter({ids:[4],shops:['甲']}),[])
-assert.deepEqual(filter({from:dates[2],to:dates[1]}),[])
-assert.match(source,/function renderOrbit\(/)
-assert.doesNotMatch(source,/function enterDiary\(/)
-assert.match(source,/\$\('#memories'\).onclick=[\s\S]*?showOrbit\(diaryRows\(\),orbitLabel\(\),true,selection\)/)
+assert.doesNotMatch(await get('/'),/id="(?:save|resetEntry|cloudRun|backupFile|quickLine)"/)
 assert.match(source,/if\(!open&&changes.size\)/)
 assert.match(part('function graphMeal','function diaryRows'),/filter\(k=>k&&!m.pics.includes\(k\)\)/)
 assert.doesNotMatch(part('function graphMeal','function diaryRows'),/\.note|\.paid|\.total/)
-// The inline roster and both replay buttons share the graph selection, independent of the entry form.
-{
- const controls={},played=[],messages=[]
- let enabled=false
- const pick=vm.runInNewContext(part('function graphSelection(){','function syncTimeline(){')+';graphSelection',
-  {active:{key:'p1'},comparing:true,idsOf:()=>[1,2,3],el:()=>({checked:true})})
- const mapView={toggleGroup(){enabled=!enabled},selection:()=>enabled?pick():null}
- vm.runInNewContext(part("$('#pickGroup').onclick","function showOrbit(rows,label,autoPlay"),{
-  $:key=>key==='#mealOrbit'?null:(controls[key]??={}),busy:false,mapView,
-  diaryRows:()=>[1],orbitLabel:()=>'本月',showOrbit:(...args)=>played.push(args),
-  notify:msg=>messages.push(msg)
- })
- controls['#pickGroup'].onclick()
- controls['#watch'].onclick()
- assert.deepEqual(JSON.parse(JSON.stringify(played[0])),[[1],'本月',true,{pick:'p1',ids:[1,2,3],exact:true}])
- Object.assign(controls['#watch'],{disabled:true,title:'暂无共同饭局'})
- controls['#memories'].onclick()
- assert.equal(played.length,1)
- assert.deepEqual(messages,['暂无共同饭局'])
- controls['#pickGroup'].onclick()
- controls['#watch'].onclick()
- assert.equal(played[1][3],null)
-}
-const guest=await get('/guest.js')
-const viewer=await get('/')
-for(const id of ['journey','orbStage','pickGroup','watch','toggleSheet','sheetFold','recall']){
- assert.ok(viewer.includes('id="'+id+'"'),id)
-}
-assert.doesNotMatch(viewer,/id="(?:save|resetEntry|cloudRun|backupFile|personal-device-v1)"/)
-assert.match(viewer,/id="sheetFold" inert/)
-assert.match(viewer,/#orbitMeta #watch\{/)
-assert.match(viewer,/#right .summary.hasOrbit\{/)
-assert.doesNotMatch(guest,/launchOrbit\.click\(|showGraph\(true\)\s*$/m)
-assert.match(guest,/options:\{mount:stage,highlight,onGroup/)
-assert.match(guest,/showGraph\(true,mapView\?\.selection\(\)\)/)
-assert.match(guest,/landing:'viewer'/)
-assert.doesNotMatch(guest,/landing='editor'/)
-console.log('PASS inline graph, participant and shop selection, date bounds, exact groups, separate visits and receipt exclusion')
+const parse=vm.runInNewContext(part('function parseQuick','function applyQuick')+';parseQuick',{cents:v=>Number(v)*100,validDay:d=>!isNaN(Date.parse(d))&&new Date(d).toISOString().startsWith(d)})
+const quick=s=>parse(s,[{name:'本人',id:0},{name:'小陈',id:1},{name:'小马',id:2}],'2026-12-30')
+assert.deepEqual([...quick('昨天 冒菜 121 全员').ids],[0,1,2])
+assert.equal(quick('昨天 冒菜 121 全员').date,'2026-12-29')
+assert.deepEqual([...quick('小 面馆 35.50 小马 小马').ids],[0,2])
+assert.equal(quick('面馆 35').ids,null)
+assert.throws(()=>quick('2026-02-30 面 12'))
+assert.throws(()=>quick('冒菜 121 陌生人'))
+console.log('PASS quick entry, manual selection, poster close and removal of playback')
 const {billFields,issueStats}=vm.runInNewContext(
  part('function billFields','function readScreen')+part('function issueStats','const recall=')+';({billFields,issueStats})',
  {cents:s=>Math.round(Number(s)*100),today:()=>'2026-12-30',validDay:d=>!Number.isNaN(Date.parse(d))&&new Date(d).toISOString().startsWith(d),memoryOf:m=>m.memory})

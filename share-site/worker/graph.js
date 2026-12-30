@@ -610,12 +610,7 @@ function spaceScene(canvas,nodes,links,onPick){
  }
  @media(max-height:480px){.body{grid-template-columns:1fr 230px;grid-template-rows:1fr}.bar,footer p{display:none}header{min-height:48px;padding:4px 10px}footer{padding:0 0 5px}aside{margin:5px;padding:10px}}
 
- #film,#toolsPair,#presets,#namePair{display:flex;gap:8px;align-items:center;font-size:13px}
- #film{width:min(91%,700px);align-self:center;padding:3px 12px;margin:0 0 10px;border-radius:16px;background:linear-gradient(105deg,#2b2930,#141e32);border:1px solid #f7cd802e;color:#ffdd98}
- #moment{flex:1;min-width:30px;padding:0;height:32px;background:none;accent-color:#ffcf84;cursor:pointer}
- #dateMark{font-variant-numeric:tabular-nums;white-space:nowrap}
- #replay,#endFilm{font-weight:600;padding:0 6px;white-space:nowrap}
- #endFilm{color:var(--mint)}
+ #toolsPair,#presets,#namePair{display:flex;gap:8px;align-items:center;font-size:13px}
  #toolsPair,#presets{flex-wrap:wrap}
  #toolsPair button,#presets button,#namePair button{background:#18423f;border:1px solid #68fcd82d;color:var(--mint);padding:0 11px;min-height:34px}
  #presets{margin:0 0 6px}
@@ -647,7 +642,7 @@ function spaceScene(canvas,nodes,links,onPick){
  .preview canvas{touch-action:pan-y}
  .preview .body,.preview .left{flex:none;height:auto}
  .preview #sky{flex:none;width:100%;height:var(--map-height,320px)}
- .preview #groupBar{order:1;display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:0 16px;padding:9px 0;border-top:1px solid #bcfff321}
+ .preview #groupBar{order:-1;display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;margin:0 16px;padding:9px 0;border-top:1px solid #bcfff321}
  .preview #roster{gap:5px;flex:1 1 auto;max-height:82px;min-width:0}
  .preview #groupBar label{font-size:13px;min-height:32px;padding:4px 9px;gap:5px;cursor:pointer;background:#102735;max-width:100%;overflow-wrap:anywhere}
  .preview #groupBar label:has(:checked){color:#a8ffe8;background:#103e40;border-color:#71efcc88}
@@ -657,12 +652,6 @@ function spaceScene(canvas,nodes,links,onPick){
  .preview #groupCount{display:none}
  @media(max-width:550px){.preview #groupBar{margin:0 9px}.preview #groupBar label{font-size:12px;padding-inline:7px}.preview #roster{gap:4px}}
  @media(prefers-reduced-motion:no-preference){.preview #groupBar:not([hidden]){animation:revealRoster .24s ease-out}@keyframes revealRoster{from{opacity:0;transform:translateY(6px)}}}
- #storyControls{display:flex;gap:7px;align-items:center;justify-content:center;padding:0 6px;margin-bottom:9px;flex-wrap:wrap}
- #storyControls button{font-size:13px;border-radius:10px;min-height:34px;padding:6px 12px;border:1px solid #85cfce30;background:#152638;color:#bce9e7}
- #storyControls button:hover{background:#20445a}
- #storyControls #jumpEnd{color:#ffe3a7}
- #storyControls #newCut{color:var(--mint)}
- #storyControls small{color:#b3cada;font-size:12px}
  .preview #storyControls{display:none}
  #photoSteps{display:flex;align-items:center;gap:5px;overflow:auto;margin-top:6px}
  #photoSteps button{flex:none;padding:2px;width:48px;min-height:42px;overflow:hidden;border:1px solid transparent}
@@ -701,7 +690,6 @@ function spaceScene(canvas,nodes,links,onPick){
  .again{justify-content:center;gap:8px}
  .again button{font-size:13px;padding:4px 10px;color:#bdd6de}
  @media(max-width:800px){
-  #storyControls{margin-bottom:5px}#storyControls button{font-size:12px;min-height:31px;padding:4px 8px}
  }
  @media(max-width:480px){dialog{padding:18px 15px}.dialogFoot{bottom:-18px}#applyFilter{padding-inline:10px}.dates input{padding-inline:5px;font-size:12px}}
 
@@ -733,43 +721,14 @@ function spaceScene(canvas,nodes,links,onPick){
  #cinema #filmCount{font-size:12px;color:#9bf2db;flex:none}
  #shotStatus{position:absolute;background:#061522de;font-size:13px;border-radius:8px;top:50%;left:50%;translate:-50% -50%;padding:6px 10px;width:max-content;pointer-events:none}
  @media(max-width:500px){#lens{max-width:63%}#lensLabel{font-size:12px}#cinema nav{gap:5px;padding:6px}}
- /* During replay the graph owns the photograph. Keep the caption and controls clear of it. */
- .body:has(.recalling){grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);padding:0}
- .body:has(.recalling) .left{grid-row:2}
- .body:has(.recalling) #groupBar{display:none}
- .body:has(.recalling) #sky{margin:0 min(3vw,48px)}
- .body:has(.recalling) .bar{margin:6px 24px 0;justify-content:center;font-size:12px}
- .body:has(.recalling) .bar .relation{margin:0}
- aside.recalling{grid-row:1;display:flex;flex-direction:row;align-items:center;gap:18px;padding:9px 24px;margin:0;min-width:0;min-height:65px;border:none;border-bottom:1px solid var(--edge);border-radius:0;background:#1126356b;overflow:visible}
- aside.recalling #summary{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:20px;flex:1;min-width:0;align-items:center}
- aside.recalling #summary>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}
- aside.recalling #photo{display:none}
- aside.recalling .eyebrow{grid-area:1/1;color:var(--mint);font-variant-numeric:tabular-nums}
- aside.recalling h2{grid-area:2/1;color:#ffefcb;font-size:18px;max-width:min(29vw,370px)}
- aside.recalling #sub{grid-area:2/2}
- aside.recalling #missing{grid-area:1/2}
- aside.recalling #visit{padding:0 14px;margin:0;font-size:13px;min-height:34px;flex:none;color:var(--mint);background:#173843;border:1px solid #8af5de40}
- aside.recalling #photoSteps{margin:0;max-width:32vw}
- .body:has(.recalling) #lensImage{transition:width .34s ease,height .34s ease}
- .body:has(.recalling) #lens{transition:width .34s ease}
- .body:has(.recalling) #lensLabel{color:#ffe3a4}
- @media(max-width:800px){
-  aside.recalling{gap:9px;padding:8px 12px;min-height:60px}
-  aside.recalling #summary{display:block}
-  aside.recalling #sub,aside.recalling #missing{display:none}
-  aside.recalling .eyebrow{font-size:11px;letter-spacing:0}
-  aside.recalling h2{max-width:none;font-size:16px}
-  aside.recalling #visit{padding:0 9px;font-size:12px}
-  aside.recalling #photoSteps button{width:36px;min-height:34px}
-  aside.recalling #photoSteps img{height:28px}
-  .body:has(.recalling) #sky{margin:0}
- }
- @media(max-height:560px){
-  aside.recalling{min-height:46px;padding-block:3px}
-  .body:has(.recalling) footer{display:none}
-  .body:has(.recalling) #storyControls{margin:4px 0}
- }
- @media(prefers-reduced-motion:reduce){.body:has(.recalling) #lensImage,.body:has(.recalling) #lens{transition:none}}
+ .preview #groupBar{border:1px solid #8af2d52b;background:#102f3c;border-radius:15px;margin:5px 16px;padding:9px 11px;position:relative;z-index:2}
+ .preview #groupBar label,.preview #groupBar button,#groupBar label,#groupBar button,#compare,#exit{min-height:44px;cursor:pointer}
+ .preview #roster{gap:8px;max-height:145px;overflow:auto;flex-wrap:wrap}
+ .preview #groupBar label:has(:checked){background:#155244;color:#dcfff4;border-color:#8cf5d0}
+ #groupBar label:focus-within,button:focus-visible{outline:2px solid #ffda99;outline-offset:2px}
+ #compare{background:#92f6d7;color:#062e2b;padding-inline:14px;font-weight:650}
+ #compare[aria-pressed=true]{color:#fff;background:#17655d}
+ @media(max-width:550px){.preview #groupBar{margin-inline:8px}.preview #roster{flex-basis:100%}}
  </style>
  <main>
   <header><div class="brand">${icon('graph')}</div><h1>饭搭图谱</h1><span id="scope"></span>
@@ -798,8 +757,6 @@ function spaceScene(canvas,nodes,links,onPick){
      <div id="lensLabel" aria-live="polite"></div>
     </div>
    </div>
-   <div id="film"><button id="replay">时光回放</button><input type="range" min="0" id="moment" aria-label="回放进度"><span id="dateMark"></span><button id="endFilm" hidden>返回图谱</button></div>
-   <div id="storyControls"><button id="newCut">自定义回忆</button><button id="jumpEnd" hidden>小结与分享</button></div>
    <footer><nav id="trail" aria-label="浏览足迹" hidden></nav><p>拖动旋转　·　滚轮缩放　·　点击节点查看跳转关系</p><div class="tools">
    <button id="back" title="回到上一节点" aria-label="回到上一节点">${icon('back')}</button>
    <button id="minus" title="缩小" aria-label="缩小">${icon('minus')}</button>
@@ -819,21 +776,7 @@ function spaceScene(canvas,nodes,links,onPick){
  <nav><button class="photoTool prevShot" aria-label="上一张聚餐照">${icon('right')}</button><span id="shotTitle"></span><span id="filmCount" aria-live="polite"></span><button class="photoTool nextShot" aria-label="下一张聚餐照">${icon('right')}</button></nav>
  <span id="shotStatus" role="status" hidden></span>
 </dialog>
-<dialog id="filtersBox" aria-label="自定义回忆">
- <div class="dialogTitle"><h2>自定义回忆</h2><button id="cancelFilter" aria-label="关闭筛选">${icon('close')}</button></div>
- <p>只回放所选人员都在场的饭局。未勾选的条件不限。</p>
- <h3>一起吃饭的人</h3><div id="pickPeople" class="checks"></div>
- <label id="exclusive"><input type="checkbox" id="filterOnly">仅这几人</label>
- <h3>日期范围</h3><div class="dates"><input aria-label="开始日期" id="fromDate" type="date"><span>至</span><input aria-label="结束日期" id="toDate" type="date"></div>
- <h3>饭店</h3><div id="pickShops" class="checks"></div>
- <div class="dialogFoot"><button id="clearFilter">重置</button><span id="filterCount" role="status"></span><button id="applyFilter">开始回放</button></div>
-</dialog>
-<dialog id="finale" aria-label="回忆小结">
- <button id="closeFinal" aria-label="关闭小结">${icon('close')}</button>
- <div id="fan"></div><p id="spanDates"></p><h2 id="sumTitle"></h2>
- <p id="sumInfo"></p><div id="postActions"></div>
- <div class="again"><button id="again">再看一次</button><button id="adjust">重新筛选</button><button id="backGraph">回到图谱</button></div>
-</dialog>`
+`
 
  // The selected meal owns its own images, even if several meals have the same date.
  const lens=el('#lens'),small=el('#lensImage img'),cinema=el('#cinema'),big=el('#bigPhoto')
@@ -847,7 +790,6 @@ function spaceScene(canvas,nodes,links,onPick){
   el('#shotStatus').hidden=true
  }
  function foldPhoto(){
-  returning?.cancel();returning=null
   if(cinema.open)cinema.close()
   forgetShot();shotNode=null;direct=false
   lens.hidden=true;scene?.framePhoto(null)
@@ -856,7 +798,7 @@ function spaceScene(canvas,nodes,links,onPick){
   const image=source instanceof Image?source:small
   if(lens.hidden||!image.naturalWidth)return
   const w=el('#sky').clientWidth,h=el('#sky').clientHeight
-  const film=playingNode===shotNode
+  const film=false
   const factor=Math.min(w*(w<500?.56:.55)/image.naturalWidth,h*(film?.64:.61)/image.naturalHeight,(film?680:490)/image.naturalWidth)
   const b=el('#lensImage')
   b.style.width=Math.round(image.naturalWidth*factor+6)+'px'
@@ -886,16 +828,6 @@ function spaceScene(canvas,nodes,links,onPick){
   small.src=src;lens.hidden=false;labelShot()
   scene.framePhoto(n)
   const sky=el('#sky'),dx=(n.x??sky.clientWidth/2)-sky.clientWidth/2,dy=(n.y??sky.clientHeight*.47)-sky.clientHeight*.47
-  if(n===playingNode){
-   const preview=el('#photoSteps').children[shotIndex]?.firstElementChild
-   if(preview)sizeLens(preview)
-   if(!quiet)lens.animate([
-    {opacity:0,transform:'translate('+dx+'px,'+dy+'px) perspective(940px) rotateY(-62deg) rotate(-12deg) scale(.11)'},
-    {offset:.72,opacity:1,transform:'perspective(940px) rotateY(5deg) rotate(1.5deg) scale(1.025)'},
-    {opacity:1,transform:'none'}
-   ],{duration:610,easing:'cubic-bezier(.22,.72,.27,1)'})
-   return
-  }
   flourish(lens,'translate('+dx+'px,'+dy+'px) perspective(700px) rotateY(-28deg) rotate(-6deg) scale(.16)')
  }
  async function loadShot(index,step=0){
@@ -928,14 +860,13 @@ function spaceScene(canvas,nodes,links,onPick){
  function spotlight(n){
   foldPhoto()
   if(!n||n.type!=='meal'||!shotList(n.rows[0]).length)return
-  cancelIntro();shotNode=n;shotIndex=0
+  shotNode=n;shotIndex=0
   el('canvas').focus({preventScroll:true})
   if(n.image?.naturalWidth)revealLens(n,n.image.src)
   loadShot(0)
  }
  function viewPhoto(n,index=0){
   if(!n||n.type!=='meal'||!shotList(n.rows[0]).length)return
-  if(playingNode)pauseFilm()
   if(shotNode!==n||lens.hidden){
    foldPhoto();direct=true;shotNode=n;shotIndex=index
    const preview=n.image?.src
@@ -947,13 +878,12 @@ function spaceScene(canvas,nodes,links,onPick){
  }
  function turnShot(step){
   if(!shotNode)return
-  if(shotNode===playingNode&&!direct)return roll.turn(step)
   const total=shotList(shotNode.rows[0]).length
   if(total>1)loadShot((shotIndex+step+total)%total,step)
  }
  el('#foldPhoto').onclick=foldPhoto
  el('#lensImage').onclick=()=>viewPhoto(shotNode)
- el('#photo').onclick=()=>viewPhoto(playingNode||(comparing?inspected:active),playingNode?slide:0)
+ el('#photo').onclick=()=>viewPhoto(comparing?inspected:active,0)
  el('#photo').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el('#photo').click()}}
  el('#cinema .closeShot').onclick=()=>cinema.close()
  cinema.onclick=e=>{if(e.target===cinema||e.target===big)cinema.close()}
@@ -1021,296 +951,14 @@ function spaceScene(canvas,nodes,links,onPick){
   el('#back').disabled=!history.length
  }
 // Keep playback separate from visit history and never change the ledger.
- let frames=[],frameIndex=-1,clock=0,playingNode=null
- // The film uses meal identities. Date and shop alone cannot identify a visit.
- const byTime=(a,b)=>a.date.localeCompare(b.date)||a.id-b.id
- const catalog=(options.catalog||meals).slice().sort(byTime)
- const peopleNames=new Map(catalog.flatMap(m=>m.members.map(p=>[p.id,p.name])))
- const filters=el('#filtersBox'),finale=el('#finale')
- const choices=(box,items)=>{
-  const fields=[]
-  for(const [value,text] of items){
-   const label=document.createElement('label'),input=document.createElement('input')
-   input.type='checkbox';label.append(input,text);el(box).append(label)
-   fields.push({input,value})
-  }
-  return fields
- }
- const guests=choices('#pickPeople',peopleNames)
- const restaurants=choices('#pickShops',new Map(catalog.map(m=>[m.shop,m.shop])))
- const checked=fields=>fields.filter(f=>f.input.checked).map(f=>f.value)
- function criteria(){
-  return {ids:checked(guests),shops:checked(restaurants),from:el('#fromDate').value,to:el('#toDate').value,only:el('#filterOnly').checked}
- }
- function matching(records,{ids,shops,from,to,only}){
-  const places=new Set(shops)
-  return records.filter(m=>(!from||m.date>=from)&&(!to||m.date<=to)&&
-   (!places.size||places.has(m.shop))&&(!only||!ids.length||m.count===ids.length)&&
-   ids.every(id=>m.members.some(p=>p.id===id)))
- }
- let cut=null,resume=false,slide=0,slideEpoch=0,slideURLs=[]
- function filterCount(){
-  const rules=criteria(),count=matching(catalog,rules).length
-  const reversed=rules.from&&rules.to&&rules.from>rules.to
-  el('#filterCount').textContent=reversed?'结束日期早于开始日期':count?'共 '+count+' 顿':'没有符合的饭局'
-  el('#applyFilter').disabled=!count
-  el('#exclusive').hidden=!rules.ids.length
- }
- function fillFilters(rules){
-  for(const f of guests)f.input.checked=rules.ids.includes(f.value)
-  for(const f of restaurants)f.input.checked=rules.shops.includes(f.value)
-  el('#fromDate').value=rules.from||'';el('#toDate').value=rules.to||''
-  el('#filterOnly').checked=!!rules.only;filterCount()
- }
- function changeCut(){
-  resume=!!clock;pauseFilm()
-  if(finale.open)finale.close()
-  const dates=meals.map(m=>m.date).sort()
-  fillFilters(cut||{ids:comparing?[...picks].map(p=>p.rows[0].members.find(m=>'person:'+m.id===p.key).id):[],shops:[],from:dates[0],to:dates.at(-1),only:comparing&&el('#exact').checked})
-  filters.showModal()
- }
- filters.oninput=filterCount
- filters.onkeydown=finale.onkeydown=e=>e.stopPropagation()
- el('#newCut').onclick=changeCut
- el('#clearFilter').onclick=()=>fillFilters({ids:[],shops:[]})
- el('#cancelFilter').onclick=()=>filters.close()
- filters.onclose=()=>{if(resume&&host.open&&playingNode&&!clock)startClock();resume=false}
- el('#applyFilter').onclick=()=>{
-  const rules=criteria(),selected=matching(catalog,rules)
-  if(!selected.length)return
-  resume=false;filters.close();play(false)
-  const records=selected.map(m=>({...m}))
-  model(records)
-  cut=rules;frames=records;frameIndex=-1
-  el('#moment').max=frames.length-1;el('#film').hidden=false
-  el('#compare').disabled=true
-  el('#groupBar').hidden=true
-  el('#newCut').textContent='调整筛选 · '+frames.length+' 顿'
-  tick()
- }
- function clearSlides(){
-  slideEpoch++
-  clearTimeout(clock);clock=0;roll=null
-  slideURLs.forEach(u=>URL.revokeObjectURL(u));slideURLs=[]
-  el('#photoSteps').replaceChildren();el('#photoSteps').hidden=true
-  el('#missing').hidden=true;el('aside').classList.remove('recalling')
- }
- function resetFilm(){
-  foldPhoto();cut=null;completed=false;clearSlides()
-  el('#scope').textContent=scope
-  totals(people.length,meals.length)
-  el('#compare').disabled=!people.length
-  el('#groupBar').hidden=!comparing
-  el('#newCut').textContent='自定义回忆'
-  el('#jumpEnd').hidden=true
- }
- // A single timer owns the next cue. A scrub, a pause or a new playlist cancels it.
- const timing={arrive:620,first:2750,more:2250,empty:2150,return:500,decode:3500}
- let roll=null,returning=null,completed=false
- function cue(fn,delay){
-  clearTimeout(clock)
-  clock=setTimeout(fn,delay)
- }
- function advanceFilm(){
-  if(frameIndex===frames.length-1){completed=true;finishFilm()}
-  else tick()
- }
- function retract(){
-  if(lens.hidden||quiet){foldPhoto();advanceFilm();return}
-  scene.framePhoto(null)
-  returning=lens.animate([
-   {opacity:1,transform:'none'},
-   {offset:.4,opacity:1,transform:'perspective(940px) rotateY(18deg) rotate(3deg) scale(.86)'},
-   {opacity:0,transform:'perspective(940px) rotateY(62deg) rotate(12deg) scale(.11)'}
-  ],{duration:timing.return,easing:'cubic-bezier(.42,0,.46,1)',fill:'forwards'})
-  cue(()=>{foldPhoto();advanceFilm()},timing.return)
- }
- function photoRoll(m){
-  clearSlides()
-  const seq=slideEpoch,box=el('#photoSteps'),photo=el('#photo')
-  const sources=shotList(m),shots=Array(sources.length).fill(null)
-  el('aside').classList.add('recalling')
-  photo.hidden=true;photo.removeAttribute('src')
-  const message=el('#missing')
-  message.hidden=false;message.textContent=sources.length?'照片载入中…':'这顿没有聚餐照'
-  slide=-1
-  let waiting=-1,held=false
-  function display(i){
-   if(seq!==slideEpoch||!shots[i])return
-   waiting=-1
-   const previous=slide
-   slide=shotIndex=i;shotNode=m.node;direct=false
-   message.hidden=true
-   if(lens.hidden)revealLens(m.node,shots[i])
-   else{
-    small.src=shots[i];labelShot()
-    if(previous!==i)flourish(small,'perspective(850px) translateX('+(i>previous?20:-20)+'px) rotateY('+(i>previous?24:-24)+'deg) scale(.93)')
-   }
-   if(cinema.open)big.src=shots[i]
-   Array.from(box.children).forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)))
-   if(clock)cue(()=>next(i+1),previous<0?timing.first:timing.more)
-  }
-  function next(i){
-   if(seq!==slideEpoch||!clock)return
-   while(i<shots.length&&shots[i]===false)i++
-   if(i===shots.length){
-    waiting=-1
-    if(slide<0){message.textContent='这顿的照片暂时无法读取';cue(advanceFilm,1200)}
-    else retract()
-   }else if(shots[i])display(i)
-   else{
-    waiting=i
-    cue(()=>next(i+1),timing.decode)
-   }
-  }
-  function still(){
-   held=true;waiting=-1
-   if(slide<0&&!cinema.open){
-    const first=shots.findIndex(s=>s!==false)
-    if(first>=0&&shots[first])display(first)
-   }
-  }
-  function playRoll(){
-   held=false
-   if(!shots.length)cue(advanceFilm,timing.empty)
-   else if(slide<0)cue(()=>next(0),quiet?0:timing.arrive)
-   else{
-    if(lens.hidden)display(slide)
-    cue(()=>next(slide+1),timing.more)
-   }
-  }
-  function turn(step){
-   for(let d=1;d<shots.length;d++){
-    const i=(slide+d*step+shots.length)%shots.length
-    if(shots[i]){pauseFilm();display(i);return}
-   }
-  }
-  sources.forEach(async(fn,i)=>{
-   const button=document.createElement('button')
-   button.setAttribute('aria-label','聚餐照 '+(i+1));button.hidden=true
-   button.onclick=()=>{pauseFilm();display(i)}
-   box.append(button)
-   try{
-    const src=await fn()
-    if(seq!==slideEpoch||!host.open)return
-    const url=src instanceof Blob?URL.createObjectURL(src):src
-    if(src instanceof Blob)slideURLs.push(url)
-    const img=new Image();img.alt='';img.src=url
-    await img.decode()
-    if(seq!==slideEpoch)return
-    shots[i]=url;button.append(img);button.hidden=false
-    box.hidden=false;message.hidden=true
-   }catch{
-    if(seq!==slideEpoch)return
-    shots[i]=false
-    if(shots.every(s=>s===false))message.textContent='这顿的照片暂时无法读取'
-   }
-   if(waiting===i)next(i)
-   else if(held&&slide<0)still()
-  })
-  return {still,playRoll,turn}
- }
- function startClock(){
-  roll.playRoll()
-  el('#replay').innerHTML=icon('pause')+'暂停'
- }
- function openTicket(){
-  const groups=new Map()
-  for(const m of frames){
-   const key=m.board||''
-   if(!groups.has(key))groups.set(key,[])
-   groups.get(key).push(m)
-  }
-  const tools=el('#postActions')
-  tools.replaceChildren()
-  for(const list of groups.values()){
-   const b=document.createElement('button')
-   b.textContent=groups.size>1?list[0].boardName+' · 分享小票':'分享回忆小票'
-   b.onclick=()=>options.post?options.post(list.map(m=>m.id)):downloadGuest(list,b)
-   tools.append(b)
-  }
- }
- async function downloadGuest(list,button){
-  button.disabled=true
-  try{
-   const c=document.createElement('canvas'),ctx=c.getContext('2d')
-   const lines=list.slice(-60)
-   c.width=900;c.height=450+lines.length*184
-   const ink='#0e453a'
-   ctx.fillStyle='#fff9e9';ctx.fillRect(0,0,c.width,c.height)
-   ctx.fillStyle=ink;ctx.fillRect(0,0,c.width,220)
-   ctx.fillStyle='#c6f3df';ctx.font='bold 27px sans-serif';ctx.fillText('饭 搭 日 记    /    回 忆 小 票',55,68)
-   ctx.fillStyle='white';ctx.font='bold 54px sans-serif';ctx.fillText('一起吃过的 '+lines.length+' 顿饭',50,163)
-   let y=245
-   for(const m of lines){
-    ctx.fillStyle=ink;ctx.font='27px sans-serif';ctx.fillText(m.date+'   ·   '+m.count+' 人同桌',260,y+55)
-    ctx.font='bold 36px sans-serif';ctx.fillText(m.shop,260,y+116,570)
-    ctx.fillStyle='#e7ecd9';ctx.fillRect(50,y+10,184,134)
-    if(m.photo)try{
-     const img=new Image();img.src=await m.photo();await img.decode()
-     const k=Math.max(184/img.width,134/img.height)
-     ctx.drawImage(img,(img.width-184/k)/2,(img.height-134/k)/2,184/k,134/k,50,y+10,184,134)
-    }catch{}
-    y+=184
-   }
-   ctx.fillStyle=ink;ctx.fillRect(50,y+18,800,2);ctx.font='bold 38px serif';ctx.fillText('下一顿，也一起吃吧。',50,y+107)
-   const blob=await new Promise(done=>c.toBlob(done))
-   if(!blob)throw Error()
-   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='回忆小票.png';ui.append(a);a.click();a.remove()
-   setTimeout(()=>URL.revokeObjectURL(a.href),15000)
-   button.textContent='再次保存小票'
-  }catch{button.textContent='保存失败，重试'}finally{button.disabled=false}
- }
- function finishFilm(){
-  pauseFilm()
-  if(!frames.length||finale.open)return
-  const guests=new Set(frames.flatMap(m=>m.members.map(p=>p.id)))
-  const places=new Set(frames.map(m=>m.shop))
-  const date=m=>m.date.replaceAll('-','.')
-  el('#spanDates').textContent=date(frames[0])+(frames[0].date===frames.at(-1).date?'':'   —   '+date(frames.at(-1)))
-  el('#sumTitle').textContent='一起吃过的 '+frames.length+' 顿饭'
-  el('#sumInfo').textContent=(guests.size?guests.size+' 位饭搭子 · ':'')+places.size+' 家饭店  /  下一顿，也一起吃吧。'
-  const fan=el('#fan');fan.innerHTML=icon('meal')
-  const covers=frames.filter(m=>m.photo).slice(-3)
-  if(frames.length===1&&frames[0].gallery?.length>1){
-   covers.splice(0,covers.length,...frames[0].gallery.slice(0,3).map(photo=>({photo,shop:frames[0].shop})))
-  }
-  const token=++ending
-  for(const m of covers){
-   const img=new Image();img.alt=m.shop;img.hidden=true;fan.append(img)
-   Promise.resolve().then(()=>m.photo()).then(async src=>{
-    if(!host.open||token!==ending)return
-    if(src instanceof Blob){src=URL.createObjectURL(src);urls.push(src)}
-    img.src=src;await img.decode()
-    if(token!==ending)return
-    fan.querySelector('svg')?.remove();img.hidden=false
-    if(!quiet)img.animate([{opacity:0,transform:'scale(.2) rotate(-30deg)'},{opacity:1}],{duration:560,delay:70*covers.indexOf(m),fill:'backwards'})
-   }).catch(()=>{})
-  }
-  openTicket()
-  if(!options.post&&frames.length>60)el('#postActions button').textContent='保存最近 60 顿小票'
-  finale.showModal()
-  if(!quiet)finale.animate([{opacity:0,transform:'perspective(900px) rotateX(19deg) scale(.74)'},{opacity:1,transform:'none'}],{duration:600,easing:'cubic-bezier(.17,.82,.2,1.1)'})
- }
- let ending=0
- el('#jumpEnd').onclick=finishFilm
- el('#closeFinal').onclick=()=>finale.close()
- el('#again').onclick=()=>{finale.close();frameIndex=-1;tick()}
- el('#adjust').onclick=changeCut
- el('#backGraph').onclick=()=>{finale.close();endFilm()}
+ let frames=[]
  const idsOf=()=>[...picks].map(p=>Number(p.key.slice(7)))
  function graphSelection(){
   return {pick:active.key,ids:comparing?idsOf():null,exact:comparing&&el('#exact').checked}
  }
- function syncTimeline(){
-  resetFilm();frameIndex=-1;playingNode=null;pauseFilm()
-  frames=(comparing&&comparison?comparison.shared.map(n=>n.rows[0]):meals).slice().sort((a,b)=>a.date.localeCompare(b.date)||a.id-b.id)
-  const slider=el('#moment')
-  slider.max=Math.max(0,frames.length-1);slider.value=0
-  el('#film').hidden=!frames.length
-  el('#endFilm').hidden=true;el('#route').hidden=comparing
-  el('#dateMark').textContent=frames.length?frames[0].date.slice(5).replace('-','.')+' — '+frames.at(-1).date.slice(5).replace('-','.'):''
-  slider.setAttribute('aria-valuetext','按日期回放，共 '+frames.length+' 顿')
+ function syncSelection(){
+  foldPhoto();el('#route').hidden=comparing;totals(people.length,meals.length)
+  frames=comparing?(comparison?.shared||[]).map(n=>n.rows[0]):meals
   el('#toolsPair').hidden=!comparing||picks.size<2
   el('#postPair').hidden=!options.post||!frames.length||!options.sameBook?.(frames)
   el('#keepPair').hidden=!options.keep||!options.canSave?.(idsOf())
@@ -1319,61 +967,6 @@ function spaceScene(canvas,nodes,links,onPick){
   if(options.remember)options.remember(graphSelection())
   if(inline)options.onGroup?.(comparing,picks.size,comparison?.shared.length||0,spinning)
  }
- function pauseFilm(){
-  clearTimeout(clock);clock=0
-  if(returning){
-   returning.cancel();returning=null
-   if(!lens.hidden)scene.framePhoto(shotNode)
-  }
-  if(playingNode&&!completed)roll?.still()
-  el('#replay').innerHTML=icon('play')+(frameIndex<0?'时光回放':completed?'重播':'继续')
- }
- function showFrame(index){
-  const m=frames[index]
-  if(!m)return
-  foldPhoto();completed=false;frameIndex=index;playingNode=m.node
-  const subset=frames.slice(Math.max(0,index-43),index+1)
-  const shown=new Set(subset.flatMap(item=>[item.node,...item.people]))
-  const edges=subset.flatMap(item=>item.people.map(person=>[person,item.node]))
-  totals(shown.size-subset.length,subset.length)
-  el('.relation').textContent=(index>=44?'最近 44 顿 · ':'')+edges.length+' 条关系'
-  if(cut)el('#scope').textContent='自定义回忆 · '+frames.length+' 顿'
-  scene.focus(m.node,[...shown],edges,[m.node],null,index)
-  loadThumbs([m.node,...shown])
-  el('#moment').value=index
-  el('#moment').setAttribute('aria-valuetext',m.node.label)
-  el('#dateMark').textContent=m.date.slice(5).replace('-','.')+' · '+(index+1)+'/'+frames.length
-  el('#endFilm').hidden=false;el('#route').hidden=true;el('#trail').hidden=true;el('footer p').hidden=true
-  el('#back').disabled=false;el('#namePair').hidden=true;el('#savedLabel').textContent=''
-  el('#tags').hidden=el('#kin').hidden=el('#toolsPair').hidden=el('#rows').hidden=el('#items').hidden=true
-  el('#visit').hidden=false
-  el('.eyebrow').textContent='时光回放  /  '+m.date.replaceAll('-','.')
-  el('h2').textContent=m.shop
-  el('#sub').textContent=m.people.map(p=>p.label).join('、')||m.count+' 人同桌'
-  roll=photoRoll(m)
-  el('#jumpEnd').hidden=false
-  el('aside').scrollTop=0
-  if(!quiet)el('#summary').animate([{opacity:.2,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:380})
- }
- function tick(){
-  showFrame(frameIndex+1)
-  startClock()
- }
- function endFilm(){
-  if(!playingNode)return
-  el('#tags').hidden=false
-  if(comparing)drawGroup()
-  else {pick(active,false,via);el('footer p').hidden=!!history.length}
- }
- el('#moment').oninput=e=>{pauseFilm();play(false);showFrame(+e.target.value);pauseFilm()}
- el('#replay').onclick=()=>{
-  if(clock)return pauseFilm()
-  play(false)
-  if(playingNode&&!finale.open&&frameIndex>=0&&!completed)return startClock()
-  if(completed)frameIndex=-1
-  tick()
- }
- el('#endFilm').onclick=endFilm
  el('#postPair').onclick=()=>options.post(frames.map(m=>m.id))
  el('#keepPair').onclick=()=>{
   el('#namePair').hidden=false
@@ -1406,9 +999,6 @@ function spaceScene(canvas,nodes,links,onPick){
  presetButtons()
  let via=0
  function choose(n){
-  if(playingNode&&n.type==='meal'&&shotList(n.rows[0]).length)return viewPhoto(n,n===playingNode?Math.max(0,slide):0)
-  if(cut&&playingNode){if(n.type==='meal'){host.close();visit(n.rows[0].id)}return}
-  endFilm()
   if(inline&&!comparing){
    if(n!==active)pick(n,false)
    else spotlight(n)
@@ -1472,11 +1062,11 @@ function spaceScene(canvas,nodes,links,onPick){
   const edges=links.filter(([a,b])=>set.has(a)&&set.has(b))
   el('.relation').textContent=comparison?'':edges.length+' 条关系'
   scene.focus(anchor,visible,edges,comparison?[]:[anchor],comparison)
-  groupDetails();syncTimeline()
+  groupDetails();syncSelection()
   loadThumbs(visible)
  }
  function compare(on){
-  pauseFilm();comparing=on
+  comparing=on
   el('#compare').setAttribute('aria-pressed',String(on))
   el('#compare').textContent=on?'退出多选':'多人高亮'
   el('#route').hidden=on;el('#groupBar').hidden=!on
@@ -1484,13 +1074,7 @@ function spaceScene(canvas,nodes,links,onPick){
   el('#search').value='';el('#matches').hidden=true
   el('#search').placeholder=on?'搜索饭搭子':'搜人、饭店或日期'
   if(on){
-   const previous=history.at(-1)?.node
-   picks.clear()
-   el('#exact').checked=false
-   if(active.type==='person'){
-    picks.add(active)
-    if(previous?.type==='person')picks.add(previous)
-   }
+   picks.clear();el('#exact').checked=false
    play(false);drawGroup()
   }else{
    inspected=comparison=null
@@ -1562,7 +1146,7 @@ function spaceScene(canvas,nodes,links,onPick){
  function pick(n,save=true,choice=0){
   if(save&&active===n)return spotlight(n)
   if(active&&save)history.push({node:active,choice:via})
-  active=n;syncTimeline();el("#tags").hidden=false
+  active=n;syncSelection();el("#tags").hidden=false
   const {path,options}=connect(history.at(-1)?.node,n)
   via=options.length?choice%options.length:0
   if(options.length)path[1]=options[via]
@@ -1580,22 +1164,6 @@ function spaceScene(canvas,nodes,links,onPick){
   el('aside').scrollTop=0
   if(!inline&&!matchMedia('(prefers-reduced-motion:reduce)').matches)el('aside').animate([{opacity:.55,transform:'translateY(6px)'},{opacity:1,transform:'none'}],{duration:280})
   loadThumbs([n,...visible])
- }
- // A single photo becomes its own node, without blocking the next interaction.
- let intro=!quiet&&!options.autoPlay&&!inline,card=null
- function cancelIntro(){intro=false;card?.remove()}
- ui.addEventListener('pointerdown',cancelIntro,{once:true})
- ui.addEventListener('keydown',cancelIntro,{once:true})
- function welcomePhoto(node){
-  if(!intro||!node.image||!Number.isFinite(node.x)||comparing||history.length)return
-  intro=false
-  const bounds=el('canvas').getBoundingClientRect(),size=Math.min(210,bounds.height*.58,bounds.width*.49)
-  if(size<80)return
-  card=node.image.cloneNode();card.alt=''
-  card.style.cssText='position:fixed;pointer-events:none;object-fit:cover;box-shadow:0 0 40px #ffd88842;border:3px solid #fff6da;width:'+size+'px;height:'+size+'px;top:'+(bounds.y+(bounds.height-size)/2)+'px;left:'+(bounds.x+(bounds.width-size)/2)+'px'
-  ui.append(card)
-  const a=card.animate([{opacity:0,transform:'rotate(-11deg) scale(.72)',borderRadius:'8%'},{offset:.28,opacity:1,transform:'rotate(-4deg)',borderRadius:'8%'},{offset:.56,opacity:1,transform:'rotate(2deg)',borderRadius:'12%'},{opacity:0,transform:'translate('+(node.x-bounds.width/2)+'px,'+(node.y-bounds.height/2)+'px) scale('+2*node.r/size+')',borderRadius:'50%'}],{duration:1100,easing:'cubic-bezier(.34,.1,.32,1)'})
-  a.onfinish=a.oncancel=cancelIntro
  }
  const seen=new Set(),queue=[]
  let running=0
@@ -1622,8 +1190,8 @@ function spaceScene(canvas,nodes,links,onPick){
      const thumb=new Image();thumb.src=URL.createObjectURL(blob);urls.push(thumb.src)
      await thumb.decode()
      if(!host.open)return
-     node.image=thumb;scene.redraw();welcomePhoto(node)
-     if(!playingNode&&(comparing?inspected:active)===node){el('#photo').src=thumb.src;el('#photo').hidden=false}
+     node.image=thumb;scene.redraw();
+     if((comparing?inspected:active)===node){el('#photo').src=thumb.src;el('#photo').hidden=false}
      for(const row of el('#items').children)if(row.mealNode===node&&row.firstChild.tagName==='SPAN'){
       const pic=thumb.cloneNode();pic.alt='';row.firstChild.replaceWith(pic)
      }
@@ -1634,6 +1202,7 @@ function spaceScene(canvas,nodes,links,onPick){
  function play(value){
   if(value)foldPhoto()
   spinning=value;scene.spin(value)
+  if(inline)options.onGroup?.(comparing,picks.size,comparison?.shared.length||0,spinning)
   el('#spin').setAttribute('aria-pressed',String(value))
   el('#spin').innerHTML=value?icon('pause')+'暂停旋转':icon('play')+'自动旋转'
  }
@@ -1652,12 +1221,12 @@ function spaceScene(canvas,nodes,links,onPick){
   if(e.key==='Enter'&&!e.isComposing)el('#matches button')?.click()
   if(e.key==='ArrowDown'){e.preventDefault();el('#matches button')?.focus()}
  }
- el('#back').onclick=()=>{if(playingNode)endFilm();else if(comparing)compare(false);else if(history.length)rewind(history.length-1)}
+ el('#back').onclick=()=>{if(comparing)compare(false);else if(history.length)rewind(history.length-1)}
  el('#reset').onclick=()=>{play(false);if(comparing)return drawGroup();history.length=0;pick(home,false)}
- el('#spin').onclick=()=>{if(clock)pauseFilm();play(!spinning)}
+ el('#spin').onclick=()=>{play(!spinning)}
  el('#plus').onclick=()=>scene.scale(1.2)
  el('#minus').onclick=()=>scene.scale(1/1.2)
- el('#visit').onclick=()=>{host.close();visit((playingNode||inspected||active).rows[0].id)}
+ el('#visit').onclick=()=>{host.close();visit((inspected||active).rows[0].id)}
  const exit=el('#exit')
  if(options.landing){
   const title=options.landing==='editor'?'去记账':'看日记'
@@ -1677,7 +1246,6 @@ function spaceScene(canvas,nodes,links,onPick){
    e.preventDefault();turnShot(e.key==='ArrowLeft'?-1:1);return
   }
   if(e.key==='Escape'&&!lens.hidden){e.preventDefault();foldPhoto();return}
-  if(e.key==='Escape'&&playingNode){e.preventDefault();endFilm();return}
   if(e.key==='Escape'&&comparing){e.preventDefault();compare(false);return}
   const delta={ArrowLeft:[-.22,0],ArrowRight:[.22,0],ArrowUp:[0,.18],ArrowDown:[0,-.18]}[e.key]
   if(delta){scene.turn(...delta);e.preventDefault()}
@@ -1693,7 +1261,7 @@ function spaceScene(canvas,nodes,links,onPick){
   observer.observe(host)
   return {rotate(){foldPhoto();play(!spinning);return spinning},
    reset(){play(false);if(comparing)compare(false);pick(home,false);options.highlight(home)},
-   toggleGroup(){compare(!comparing)},
+   toggleGroup(){compare(!comparing);if(comparing)el('#roster input')?.focus({preventScroll:true})},
    selection(){return comparing?graphSelection():null},
    open(){options.expand(graphSelection())},
    stop(){foldPhoto();photoObserver.disconnect();host.open=false;observer.disconnect();scene.stop();for(const u of urls)URL.revokeObjectURL(u);host.remove()}}
@@ -1701,7 +1269,7 @@ function spaceScene(canvas,nodes,links,onPick){
  const old=document.documentElement.style.overflow
  document.documentElement.style.overflow='hidden'
  host.onclose=()=>{
-  foldPhoto();photoObserver.disconnect();pauseFilm();clearSlides();ending++;document.documentElement.style.overflow=old;scene?.stop()
+  foldPhoto();photoObserver.disconnect();document.documentElement.style.overflow=old;scene?.stop()
   for(const u of urls)URL.revokeObjectURL(u)
   host.remove()
  }
@@ -1713,5 +1281,4 @@ function spaceScene(canvas,nodes,links,onPick){
   el('#exact').checked=!!initial.exact;drawGroup()
  }
  if(!quiet)el('main').animate([{opacity:.18,transform:'perspective(1300px) rotateY(-11deg) scale(.89)'},{opacity:1,transform:'none'}],{duration:540,easing:'cubic-bezier(.22,1,.36,1)'})
- if(options.autoPlay)el('#replay').click()
 }

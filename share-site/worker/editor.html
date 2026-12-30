@@ -701,7 +701,14 @@ dialog.owner-login{width:min(390px,92vw)}
 .owner-fields input{width:100%;font-size:17px;margin-top:7px;padding:11px}
 .owner-fields .notice{margin:0}
 </style>
-<style>#billHint{padding:8px;background:#edf5f0;font-size:13px;color:#35574e;border-radius:9px;overflow-wrap:anywhere}
+<style>
+#entry .quickEntry{display:grid;gap:7px;background:#f1f8f4;border-radius:14px;padding:9px;border:1px solid #d3e8df}
+#entry #drop{width:100%;min-height:46px;font-weight:600;background:#fff;color:#105445;border:1px dashed #83baa4;border-radius:10px;white-space:normal;display:flex;align-items:center;justify-content:center;gap:7px;padding:6px}
+#entry #drop.over,#entry #drop:hover{border-color:#0f654e;background:#d4f4e6}
+#quickText{display:flex;gap:6px;align-items:center}#entry #quickLine{min-width:0;flex:1;font-size:14px;border:0;background:transparent;padding-inline:6px;height:40px}#quickApply{flex:none;min-height:42px;border-radius:10px;background:#d7eee4;color:#124f40;font-size:13px;font-weight:600;padding:7px 12px}
+#entry #quickLine::placeholder{color:#516d62}#entry :focus-visible{outline:2px solid #117057;outline-offset:2px}#entry #note{width:100%}#entry #thumbs:empty{display:none}#entry #save{min-height:46px}#entry #diners{max-height:222px}
+@media(min-width:821px){#main #entry{gap:11px;padding:18px}#main #entry .diner{min-height:36px}#main #entry .roster{padding-top:10px}}
+#billHint{padding:8px;background:#edf5f0;font-size:13px;color:#35574e;border-radius:9px;overflow-wrap:anywhere}
 #billHint button{margin:3px;background:white;min-height:30px;height:auto}
 
 /* Main navigation and daily shortcuts */
@@ -765,6 +772,23 @@ header.between{padding:13px 0;gap:12px;flex-wrap:wrap}
 @media(max-width:720px){#recall .issue{grid-template-columns:1fr}#recall .notes{grid-row:1}#recall .pin{margin:0}#recall .desk{margin:0;padding:0;border:0;display:flex;flex-wrap:wrap}#recall .desk button{flex:1}#recall .desk small{display:none}#recall h2{display:none}#journey{order:3;flex:1 0 100%}#journey button{flex:1;justify-content:center}header h1{font-size:17px}header .brand{flex:0 0 auto}header #viewMode{padding-inline:9px;font-size:13px}header #balance{padding:5px}#manageMenu>summary{font-size:13px}}
 </style>
 <style>/* Live diary map */
+#right .summary .filters{width:100%;max-width:none;gap:10px;align-items:center;position:relative;z-index:3}
+#right .filters #pickGroup{display:inline-flex;align-items:center;justify-content:center;gap:7px;margin-left:auto;min-height:44px;padding:8px 15px;border:1px solid #adffe8;border-radius:13px;color:#062e29;background:#97f5da;box-shadow:0 3px 18px #5df0db18;white-space:nowrap;font-size:14px;font-weight:650}
+#right #pickGroup[aria-pressed=true]{background:#174b48;color:#d4fff3;border-color:#8bf4db}
+#right #pickGroup:hover{box-shadow:0 0 0 3px #8ff4d82b}
+#right .hasOrbit #ribbon{top:48px;right:2%;width:min(20%,144px);height:64px;opacity:.8;pointer-events:none}
+#right .hasOrbit .glimmers{display:none}
+#right .hasOrbit .memory-title{margin-top:9px;padding-block:3px;max-width:80%}
+#right .filters #issueButton,#right #orbitMeta button{min-height:44px}
+#right .summary{container-type:inline-size}
+#right .summary button:focus-visible,#recall button:focus-visible{outline:3px solid #ffca70;outline-offset:3px}
+#recall .closeRow{position:sticky;top:0;z-index:4;display:flex;align-items:center;justify-content:space-between;padding:10px 18px;border-bottom:1px solid #d9e3dc;background:#f7f7f0}
+#recall #closeRecall{display:inline-flex;align-items:center;gap:7px;min-height:44px;background:#0c5547;border:1px solid #084639;color:#fff;font-size:15px;font-weight:650;border-radius:12px;padding:9px 18px;cursor:pointer}
+#recall #closeRecall:hover{background:#073c32}#recall .issue{padding-top:14px}#recall canvas{max-height:calc(92dvh - 100px)}
+#recall .pin:has(select:disabled){display:none}#recall .pin{margin:0}
+@container (max-width:570px){#right .summary .filters{display:grid;grid-template-columns:1fr auto;gap:6px}#right .filters #pickGroup{grid-area:1/2;font-size:13px;padding:7px 10px}#right .filters .segment{justify-self:start}#right .filters .segment button{padding-inline:9px}#right .filters .range{justify-self:start}#right .filters #issueButton{justify-self:end}#right .summary #ribbon{display:none}#right .summary .memory-title{max-width:100%}}
+@container (max-width:335px){#right .filters #pickGroup .icon{display:none}#right .filters .segment button{padding-inline:6px}}
+
 body .page{max-width:1560px}
 #right{gap:13px}
 body #right .summary.hasOrbit{
@@ -789,17 +813,13 @@ body #right .hasOrbit #highlights,body #right .hasOrbit .range button,body #righ
 #orbitMeta{display:flex;align-items:center;gap:7px;border-top:1px solid #bcfff321;padding:10px 0 0;flex-wrap:wrap;color:#c9f8ef}
 #orbitMeta button,.filters #issueButton{display:inline-flex;align-items:center;gap:5px;justify-content:center;min-height:34px;font-size:13px;padding:6px 11px;border:1px solid #a3ede92b;background:#79babb13;color:#cff6f4;border-radius:10px}
 #orbitMeta button:hover,.filters #issueButton:hover{background:#80d7d436}
-#orbitMeta #watch{background:#92f6d7;color:#052e2c;border:none;box-shadow:0 4px 16px #80f6d31f}
-#orbitMeta #watch:hover{background:#b6ffed}
 #orbCaption{flex:1 1 180px;font-weight:500;font-size:13px;line-height:1.45;color:#bbe6e3}
 #orbCaption:before{content:'';display:inline-block;width:6px;height:6px;background:#72ffdf;border-radius:50%;box-shadow:0 0 10px #60ffe0;margin:0 8px 2px 0}
 #fullOrbit .icon,#pickGroup .icon{width:16px;height:16px}
 #orbitMeta #pickGroup{color:#a3ffe8;border-color:#69dec859;background:#13404491}
 #orbitMeta #pickGroup[aria-pressed=true]{background:#174947;border-color:#79efd4;color:#c2fff0}
-#orbitMeta #watch:disabled{opacity:.45;cursor:default;box-shadow:none}
 #orbitMeta:has(#pickGroup[aria-pressed=true]) #orbCaption{color:#ffe0a5}
 @media(max-width:500px){#orbitMeta #pickGroup .icon,#orbitMeta #fullOrbit .icon{display:none}#orbitMeta button{flex-grow:1}#orbitMeta #pickGroup,#orbitMeta #watch,#orbitMeta #fullOrbit,#orbitMeta #turnMap{padding-inline:6px}}
-@media(max-width:360px){#orbitMeta #watch .icon{display:none}}
 #issueButton{white-space:nowrap}
 #orbitMeta #turnMap[aria-pressed=true]{border-color:#76e6cb;color:#76e6cb}
 #tablePanel #toggleSheet{display:flex;align-items:center;justify-content:flex-start;gap:10px;flex:1;padding:0;font-size:17px;color:#153c35;background:transparent;text-align:left}
@@ -853,7 +873,6 @@ body #right .hasOrbit #highlights,body #right .hasOrbit .range button,body #righ
  <span id="presenting" hidden></span>
  <nav id="journey" aria-label="主要功能">
   <button id="diary" data-icon="book" aria-current="page">日记</button>
-  <button id="memories" data-icon="envelope" disabled aria-haspopup="dialog">回忆</button>
  </nav>
  <div class="flex top-actions">
  <button id="balance" class="tiny" data-act="accounts" data-icon="receipt">个人对账</button>
@@ -867,7 +886,7 @@ body #right .hasOrbit #highlights,body #right .hasOrbit .range button,body #righ
   <input type="file" id="backupFile" accept=".json" hidden>
  </div></details>
  <button id="showShares" class="ghost" data-act="shares" aria-controls="tablePanel" aria-expanded="false" hidden>显示分摊</button>
- <button id="makePost" hidden disabled data-act="post" data-icon="envelope" aria-haspopup="dialog">回忆小票</button>
+ <button id="makePost" hidden disabled data-act="post" data-icon="envelope" aria-haspopup="dialog">聚餐小票</button>
  <button id="viewMode" class="primary" data-act="view" data-icon="play" aria-pressed="false">一起看</button>
  </div>
 </header>
@@ -887,6 +906,11 @@ body #right .hasOrbit #highlights,body #right .hasOrbit .range button,body #righ
 <section class="entry panel" id="entry">
  <div class="between"><div class="flex"><h2 id="entryTitle" class="section-title" data-icon="pen">记一顿</h2>
    <label id="entryBook" title="选择这顿饭记入哪本日记"><span id="entryMark"></span><select id="draftSpace" aria-label="记入日记"></select></label></div><button class="tiny" data-act="reset" id="resetEntry">重置</button></div>
+ <div class="quickEntry">
+ <button id="drop" type="button" class="attachment" data-act="choose" data-icon="receipt" title="选择聚餐照或付款凭证，也可直接拖放或粘贴"><span>拖入或粘贴付款截图、聚餐照</span></button>
+ <div id="quickText"><input id="quickLine" placeholder="冒菜 121 全员" aria-label="一句话记账，饭店 金额 同桌姓名，默认包含本人" maxlength="200" autocomplete="off"><button type="button" id="quickApply">一键填入</button></div>
+ </div>
+ <div id="thumbs" class="thumbs"></div><div id="billHint" role="status" hidden></div>
  <div class="fields">
   <label class="field">日期<input id="date" type="date" required></label>
   <label class="field">饭店<input id="shop" placeholder="输入饭店名称" list="restaurants" maxlength="40" autocomplete="off"></label>
@@ -900,12 +924,12 @@ body #right .hasOrbit #highlights,body #right .hasOrbit .range button,body #righ
   <div class="between" id="splitHelp" hidden><small id="tip"></small><button class="tiny" data-act="even" id="even" hidden>恢复平摊</button></div>
  </div>
  <button class="memory-button" data-act="write" data-icon="camera"><span id="draftCaption">添加照片和小记</span><span data-icon="next"></span></button>
- <div class="extras">
-  <button id="drop" class="attachment" title="可把聚餐照和账单一起拖入或粘贴，确认分类后添加。账单只保存在个人账本。" data-act="choose" data-icon="receipt">添加凭证</button>
+ <div class="extras" style="display:block">
+
   <input id="files" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
   <input id="note" maxlength="180" aria-label="个人备注" placeholder="个人备注">
  </div>
- <div id="thumbs" class="thumbs"></div><div id="billHint" role="status" hidden></div>
+
  <div id="formError" class="error" hidden role="alert"></div>
  <button id="save" class="primary" data-act="save">保存这顿饭</button>
 </section>
@@ -914,7 +938,8 @@ body #right .hasOrbit #highlights,body #right .hasOrbit .range button,body #righ
   <div class="filters">
    <div class="segment"><button data-act="period" data-mode="week">本周</button><button data-act="period" data-mode="month">本月</button><button data-act="period" data-mode="all">全部</button></div>
    <div class="flex range"><button aria-label="上一期" data-act="prev" data-icon="prev"></button><span id="range"></span><button aria-label="下一期" data-act="next" data-icon="next"></button></div>
-    <button type="button" id="issueButton" data-icon="book">月刊</button>
+    <button type="button" id="issueButton" data-icon="book" aria-haspopup="dialog">月刊</button>
+   <button id="pickGroup" type="button" data-icon="people" aria-pressed="false" aria-controls="orbStage" aria-expanded="false" title="勾选姓名，查看共同参加的饭局" hidden><span>多人高亮</span></button>
    </div>
    <div class="memory-title" aria-live="polite"><h2 id="headline"></h2><div id="highlights"></div></div>
   <div class="glimmers" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
@@ -922,9 +947,7 @@ body #right .hasOrbit #highlights,body #right .hasOrbit .range button,body #righ
    <div id="orbStage" role="region" aria-label="日记页饭搭图谱" hidden></div>
    <div id="orbitMeta" hidden><span id="orbCaption" aria-live="polite"></span>
     <button id="turnMap" aria-pressed="false">旋转</button>
-    <button id="pickGroup" type="button" data-icon="people" aria-pressed="false" aria-controls="orbStage"><span>多人高亮</span></button>
     <button id="fullOrbit" data-icon="orbit">展开图谱</button>
-    <button id="watch" data-icon="play">播放回忆</button>
    </div>
   </div>
   <section class="album panel" id="album" aria-label="聚餐相册">
@@ -957,7 +980,7 @@ body #right .hasOrbit #highlights,body #right .hasOrbit .range button,body #righ
   <div id="sheet"></div></div></div>
  </section>
 
- 
+
 </section>
 </main>
 </div>
@@ -994,19 +1017,19 @@ body #right .hasOrbit #highlights,body #right .hasOrbit .range button,body #righ
     <span id="postSize">正在排版…</span>
     <button id="postZoom" class="tiny" data-icon="eye" aria-pressed="false">放大预览</button>
    </div>
-   <div id="postViewport" tabindex="0" aria-label="回忆小票图片预览">
-    <canvas id="postCanvas" width="1440" height="1920" hidden role="img" aria-label="回忆小票"></canvas>
+   <div id="postViewport" tabindex="0" aria-label="聚餐小票图片预览">
+    <canvas id="postCanvas" width="1440" height="1920" hidden role="img" aria-label="聚餐小票"></canvas>
     <p id="postBlank">正在排版…</p>
    </div>
   </div>
   <div class="post-right">
-   <div class="between post-head"><h2 id="postTitle" class="section-title" data-icon="envelope">回忆小票</h2><button id="postClose" class="x" aria-label="关闭回忆小票" autofocus>×</button></div>
+   <div class="between post-head"><h2 id="postTitle" class="section-title" data-icon="envelope">聚餐小票</h2><button id="postClose" class="x" aria-label="关闭聚餐小票" autofocus>×</button></div>
    <div class="post-body">
     <div id="postThemes" role="group" aria-label="信纸颜色">
      <button data-theme="pine" aria-pressed="true">松绿</button><button data-theme="blue" aria-pressed="false">海蓝</button><button data-theme="clay" aria-pressed="false">陶红</button>
     </div>
     <div class="post-fields">
-     <label class="field">标题<input id="postSubject" maxlength="14" placeholder="聚餐回忆小票"></label>
+     <label class="field">标题<input id="postSubject" maxlength="14" placeholder="聚餐聚餐小票"></label>
      <label class="field">寄给<input id="postTo" maxlength="20" placeholder="饭搭子们"></label>
      <label class="field">寄语<input id="postLine" maxlength="46" placeholder="留一句只有同桌才懂的话"></label>
     </div>
@@ -1061,16 +1084,17 @@ body #right .hasOrbit #highlights,body #right .hasOrbit .range button,body #righ
 </dialog>
 <dialog id="modal"></dialog>
 <dialog id="recall" aria-label="饭搭月刊">
+ <div class="closeRow"><strong>饭搭月刊</strong><button type="button" id="closeRecall" aria-label="关闭月刊" autofocus><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4L16 16M16 4L4 16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>关闭月刊</button></div>
  <div class="issue">
   <canvas id="poster" width="1200" height="1640" aria-label="月刊封面预览"></canvas>
   <section class="notes">
-   <div class="pin"><select id="issueScope" aria-label="月刊板块"></select><button class="tiny" aria-label="关闭回忆" id="closeRecall" >关闭</button></div>
+   <div class="pin"><select id="issueScope" aria-label="月刊板块"></select></div>
    <h2>这月，我们的餐桌</h2>
    <div class="issuePages"><button id="earlierIssue" aria-label="上一个有记录的月份" data-icon="prev"></button><b id="issueWhen"></b><button id="laterIssue" aria-label="下一个有记录的月份" data-icon="next"></button></div>
    <p id="issueStory"></p>
    <div class="actions"><button id="nextCover" class="ghost">换封面</button><button id="saveIssue" class="primary">保存高清月刊</button></div>
    <p id="issueNote" role="status"></p>
-   <div class="desk"><button id="revisit">回放这个月 <small>按时间看图谱 →</small></button><button id="issueSlip">回忆小票 <small>选餐次、配文字 →</small></button></div>
+   <div class="desk"><button id="issueSlip">聚餐小票 <small>选餐次、配文字 →</small></button></div>
   </section>
  </div>
 </dialog>

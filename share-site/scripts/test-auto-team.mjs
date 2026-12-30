@@ -87,7 +87,7 @@ const team=async()=>{
  const unpack=async b=>Buffer.from(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.subarray(0,12)},key,b.subarray(12)))
  const result=JSON.parse(await unpack(row.data.subarray(0,n)))
  const files=[]
- for(const ref of result.meals.flatMap(m=>m.originals||[])){
+ for(const ref of result.meals.flatMap(m=>[...(m.originals||[]),...(m.bills||[])])){
   const raw=await unpack(row.data.subarray(n+ref.offset,n+ref.offset+ref.length));assert.equal(hash(raw),ref.sha);files.push(raw.toString())
  }
  return {meals:result.meals,files}
@@ -98,20 +98,21 @@ assert.equal(posted,1,elements['#syncNote']?.textContent||elements['#cloudState'
 assert.equal((await team()).meals[0].total,600)
 const initial=blobs.get(board).etag
 await app.save(b=>{b.meals[0].pics=['receipt'];b.meals[0].note='改备注';b.meals.push({...row,id:2,space:'love',shop:'私人店'},{...row,id:3,ids:[0],shop:'个人餐'})},new Map([['receipt',blob('receipt')]]))
-await app.sync();assert.equal(posted,1)
+await app.sync();assert.equal(posted,2)
+assert.deepEqual((await team()).files,['receipt'])
 const names=['one','two','three','four','five']
 await app.save(b=>{b.meals[0].memory={text:'私人',photos:names,cover:'two'}},new Map(names.map(k=>[k,blob(k)])))
 await app.save(b=>b.meals[0].fixed={0:190,1:410})
-failTeam=true;await app.sync();assert.equal(posted,1)
+failTeam=true;await app.sync();assert.equal(posted,2)
 app=await boot();failTeam=false;await app.sync()
-assert.equal(posted,2,elements['#syncNote'].textContent)
+assert.equal(posted,3,elements['#syncNote'].textContent)
 let snap=await team()
-assert.deepEqual(snap.files,names)
+assert.deepEqual(snap.files,[...names,'receipt'])
 assert.equal(snap.meals.length,1)
 assert.equal(snap.meals[0].cover,1)
 assert.deepEqual(snap.meals[0].shares.map(x=>x[1]),[190,410])
 assert.ok(!/私人|receipt|note|story|pics|paid/.test(JSON.stringify(snap.meals)))
-await app.sync();assert.equal(posted,2)
+await app.sync();assert.equal(posted,3)
 const pass=(await (await fetch(base+'/api/team',{method:'POST',headers:{'x-proof':teamProof}})).json()).pass
 const poll=version=>fetch(base+'/api/open/'+work,{method:'POST',headers:{'x-proof':proof,'x-team':pass,'x-team-version':version}})
 assert.equal((await poll(initial)).status,205)
