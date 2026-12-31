@@ -43,7 +43,7 @@ const device=new Function('fetch','desktopFlag','token','publisherHash','files',
  const location={protocol:desktopFlag?'file:':'https:',search:''},sharing={endpoint:'https://example.test',publisherHash}
  const elements={},$=id=>elements[id]??={toggleAttribute(){},value:''}
  const db={transaction(){const tx={objectStore:()=>({put:v=>meta=v})};queueMicrotask(()=>tx.oncomplete());return tx}}
- let meta,dirty=false,busy=false,draft={},paused=new Map(),changes=new Map(),together=false,scope='all',selectedMeal,albumKey,lastPage,mode,offset
+ let meta,dirty=false,busy=false,pendingImages=0,draft={},paused=new Map(),changes=new Map(),together=false,scope='all',selectedMeal,albumKey,lastPage,mode,offset
  const document={querySelector:()=>null},mediaTypes=['image/png','image/jpeg']
  const setText=(id,text)=>$(id).textContent=text,copy=structuredClone,check=b=>b
  const pics=b=>b.meals.flatMap(m=>[...m.pics,...m.memory.photos]),memoryOf=m=>m.memory

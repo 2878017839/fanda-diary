@@ -94,12 +94,6 @@ header{min-height:80px;gap:16px}
 .attachment:hover,.attachment.over{background:var(--leaf);border-color:var(--green)}
 .thumbs{display:flex;flex-wrap:wrap;gap:10px}
 .thumbs:empty{display:none}
-.sort-dialog{width:min(490px,95vw)}
-.sort-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:12px;margin:14px 0}
-.sort-grid label{display:grid;gap:5px;justify-items:center}
-.sort-grid img{height:125px;width:100%;object-fit:contain;border-radius:10px;background:var(--cream)}
-.sort-grid select{font-size:14px;width:100%;padding:7px}
-.sort-dialog .primary{width:100%}
 .thumb{position:relative}
 .thumb img{width:76px;height:59px;object-fit:cover;border-radius:9px;display:block;border:1px solid #dde4dc}
 .thumb button{padding:0}
@@ -244,11 +238,7 @@ header{position:relative}
 #viewMode{padding:8px 16px;border-radius:12px}
 #viewMode .icon{width:15px}
 #viewMode:hover{transform:translateY(-2px);box-shadow:0 6px 15px #063f3525}
-#save,.memory-button{min-height:40px}
-.memory-button{width:100%;background:#fdf4e1;color:#754623;border:1px solid #f7e4bd;justify-content:flex-start;padding:7px 12px;gap:9px;font-size:13px}
-.memory-button:hover{background:#fff0cd;box-shadow:0 2px 7px #93540014}
-.memory-button span:last-child{margin-left:auto;display:flex}
-.memory-button:hover span:last-child{transform:translateX(2px)}
+#save{min-height:40px}
 #storyText{height:112px;resize:vertical;line-height:1.65;padding:13px;background:#fffcf5;border-color:#e8e1d2}
 #snapList:not(:empty){margin-top:12px}
 #snapSort{margin:13px 0 -4px;color:#586f64;display:flex;align-items:center;gap:6px;font-size:12px}
@@ -702,11 +692,30 @@ dialog.owner-login{width:min(390px,92vw)}
 .owner-fields .notice{margin:0}
 </style>
 <style>
-#entry .quickEntry{display:grid;gap:7px;background:#f1f8f4;border-radius:14px;padding:9px;border:1px solid #d3e8df}
-#entry #drop{width:100%;min-height:46px;font-weight:600;background:#fff;color:#105445;border:1px dashed #83baa4;border-radius:10px;white-space:normal;display:flex;align-items:center;justify-content:center;gap:7px;padding:6px}
-#entry #drop.over,#entry #drop:hover{border-color:#0f654e;background:#d4f4e6}
-#quickText{display:flex;gap:6px;align-items:center}#entry #quickLine{min-width:0;flex:1;font-size:14px;border:0;background:transparent;padding-inline:6px;height:40px}#quickApply{flex:none;min-height:42px;border-radius:10px;background:#d7eee4;color:#124f40;font-size:13px;font-weight:600;padding:7px 12px}
-#entry #quickLine::placeholder{color:#516d62}#entry :focus-visible{outline:2px solid #117057;outline-offset:2px}#entry #note{width:100%}#entry #thumbs:empty{display:none}#entry #save{min-height:46px}#entry #diners{max-height:222px}
+
+#uploadPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}
+#uploadPair .bucket{--ink:#105848;--line:#74ac9a;--paper:#f2faf6;--active:#cff4e4;min-width:0;border-radius:14px;transition:background-color .14s ease,box-shadow .14s ease}
+#uploadPair .bucket[data-kind="photo"]{--ink:#864910;--line:#d6a66b;--paper:#fff8ed;--active:#ffe8bd}
+#uploadPair .inbox{display:flex;flex-direction:column;gap:5px;width:100%;min-height:80px;padding:9px 3px;color:var(--ink);background:var(--paper);border:1px dashed var(--line);border-radius:14px;transition:background-color .14s,border-color .14s,box-shadow .14s}
+#uploadPair .inbox>*{pointer-events:none}
+#uploadPair .inbox b{display:flex;align-items:center;justify-content:center;gap:6px;font-size:15px}
+#uploadPair .inbox b svg{width:19px;height:19px}
+#uploadPair .inbox small{color:var(--ink);font-size:12px;font-weight:500}
+#uploadPair .inbox:hover,#uploadPair .over .inbox,#uploadPair .bucket[aria-busy=true] .inbox{background:var(--active);border-color:var(--ink)}
+#uploadPair .over .inbox,#snapDrop.over{box-shadow:0 0 0 2px var(--ink,#0b6651);border-style:solid}
+#uploadPair .over small,#uploadPair [aria-busy=true] small{font-size:0}
+#uploadPair [aria-busy=true] small:after{content:"正在添加…";font-size:13px}
+#uploadPair .over small:after{content:"松手添加";font-size:13px}
+#uploadPair .thumbs:not(:empty){margin-top:10px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#uploadPair .thumb>button:first-child,#uploadPair .thumb img{width:100%;height:58px;display:block}
+#uploadPair .thumb img{background:#f3f5f2;border-radius:9px;object-fit:cover;pointer-events:none}
+#uploadPair #thumbs img{object-fit:contain}
+#uploadPair .thumb .remove{width:24px;height:24px;min-height:24px;border:2px solid white;font-size:17px}
+#uploadPair .isCover:after{content:"封面";position:absolute;left:2px;bottom:2px;font-size:11px;border-radius:6px;color:white;background:#143a32d9;padding:1px 5px;pointer-events:none}
+#uploadPair .tiny{margin-top:4px;min-height:32px;width:100%;font-size:13px;color:var(--ink)}
+#entry #quickApply{justify-self:end;min-height:34px;padding:6px 12px;background:#e3f4eb;color:#0b5843;font-size:14px}
+#uploadStatus{font-size:13px;color:#8a4016;margin:0}
+#entry :focus-visible{outline:2px solid #117057;outline-offset:2px}#entry #note{width:100%}#entry #thumbs:empty{display:none}#entry #save{min-height:46px}#entry #diners{max-height:222px}
 @media(min-width:821px){#main #entry{gap:11px;padding:18px}#main #entry .diner{min-height:36px}#main #entry .roster{padding-top:10px}}
 #billHint{padding:8px;background:#edf5f0;font-size:13px;color:#35574e;border-radius:9px;overflow-wrap:anywhere}
 #billHint button{margin:3px;background:white;min-height:30px;height:auto}
@@ -906,16 +915,29 @@ body #right .hasOrbit #highlights,body #right .hasOrbit .range button,body #righ
 <section class="entry panel" id="entry">
  <div class="between"><div class="flex"><h2 id="entryTitle" class="section-title" data-icon="pen">记一顿</h2>
    <label id="entryBook" title="选择这顿饭记入哪本日记"><span id="entryMark"></span><select id="draftSpace" aria-label="记入日记"></select></label></div><button class="tiny" data-act="reset" id="resetEntry">重置</button></div>
- <div class="quickEntry">
- <button id="drop" type="button" class="attachment" data-act="choose" data-icon="receipt" title="选择聚餐照或付款凭证，也可直接拖放或粘贴"><span>拖入或粘贴付款截图、聚餐照</span></button>
- <div id="quickText"><input id="quickLine" placeholder="冒菜 121 全员" aria-label="一句话记账，饭店 金额 同桌姓名，默认包含本人" maxlength="200" autocomplete="off"><button type="button" id="quickApply">一键填入</button></div>
+ <div id="uploadPair">
+  <div class="bucket" data-kind="bill">
+   <button type="button" id="drop" class="inbox" data-act="choose" aria-describedby="billCount" aria-label="添加账单凭证" title="点击、拖入或粘贴付款截图与发票。同事多人饭局的凭证会同步到同事页">
+    <b data-icon="receipt">账单凭证</b><small id="billCount">拖入、粘贴或点击</small>
+   </button>
+   <div class="thumbs" id="thumbs"></div>
+  </div>
+  <div class="bucket" data-kind="photo">
+   <button type="button" id="photoDrop" class="inbox" data-act="choosePhoto" aria-describedby="photoCount" aria-label="添加聚餐照片" title="点击选图，或拖入、粘贴聚餐照片">
+    <b data-icon="camera">聚餐照片</b><small id="photoCount">拖入、粘贴或点击</small>
+   </button>
+   <div class="thumbs" id="draftAlbum"></div>
+   <button type="button" id="draftCaption" data-act="write" class="tiny" hidden>排序 · 封面 · 小记</button>
+  </div>
  </div>
- <div id="thumbs" class="thumbs"></div><div id="billHint" role="status" hidden></div>
+ <p id="uploadStatus" role="status" hidden></p>
+ <div id="billHint" role="status" hidden></div>
  <div class="fields">
   <label class="field">日期<input id="date" type="date" required></label>
-  <label class="field">饭店<input id="shop" placeholder="输入饭店名称" list="restaurants" maxlength="40" autocomplete="off"></label>
+  <label class="field">饭店<input id="shop" placeholder="店名或一句话" title="输入店名，或输入「冒菜 121 全员」后按回车" list="restaurants" maxlength="200" autocomplete="off"></label>
   <datalist id="restaurants"></datalist>
  </div>
+ <button id="quickApply" type="button" hidden>按这句话填入</button>
  <label class="field">消费金额<div class="price"><span>¥</span><input id="amount" inputmode="decimal" maxlength="10" placeholder="0.00" autocomplete="off"></div></label>
  <div class="roster">
   <div class="between"><div class="flex"><h3>参与人</h3><span id="selectedCount"></span></div><div class="actions"><button class="tiny" data-act="all">全选</button><button class="tiny" data-act="none">清空</button></div></div>
@@ -923,9 +945,8 @@ body #right .hasOrbit #highlights,body #right .hasOrbit .range button,body #righ
   <div id="fastGroups"></div><div id="diners"></div>
   <div class="between" id="splitHelp" hidden><small id="tip"></small><button class="tiny" data-act="even" id="even" hidden>恢复平摊</button></div>
  </div>
- <button class="memory-button" data-act="write" data-icon="camera"><span id="draftCaption">添加照片和小记</span><span data-icon="next"></span></button>
  <div class="extras" style="display:block">
-
+  <input id="photoFiles" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
   <input id="files" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
   <input id="note" maxlength="180" aria-label="个人备注" placeholder="个人备注">
  </div>
@@ -1006,7 +1027,7 @@ body #right .hasOrbit #highlights,body #right .hasOrbit .range button,body #righ
  <div id="snapList" class="thumbs"></div>
  <button type="button" id="snapDrop" class="attachment" data-icon="camera" data-act="snap">添加聚餐照 · 可拖入或粘贴，最多 5 张</button>
  <input type="file" id="snapFiles" accept="image/png,image/jpeg,image/webp" multiple hidden>
- <p class="notice">小记和照片会出现在「一起看」。发票请放在「添加凭证」。</p>
+ <p class="notice">小记和照片会出现在「一起看」。发票请放在「账单凭证」。</p>
  <div id="snapError" class="error" role="alert"></div>
  <div class="bottom between"><button data-act="cancelStory">取消</button><button class="primary" id="saveStory" data-act="saveStory">保存小记</button></div>
 </dialog>

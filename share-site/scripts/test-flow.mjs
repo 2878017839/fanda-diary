@@ -37,7 +37,7 @@ assert.throws(()=>quick('2026-02-30 面 12'))
 assert.throws(()=>quick('冒菜 121 陌生人'))
 console.log('PASS quick entry, manual selection, poster close and removal of playback')
 const {billFields,issueStats}=vm.runInNewContext(
- part('function billFields','function readScreen')+part('function issueStats','const recall=')+';({billFields,issueStats})',
+ part('function billFields','async function readScreen')+part('function issueStats','const recall=')+';({billFields,issueStats})',
  {cents:s=>Math.round(Number(s)*100),today:()=>'2026-12-30',validDay:d=>!Number.isNaN(Date.parse(d))&&new Date(d).toISOString().startsWith(d),memoryOf:m=>m.memory})
 const fields=billFields('商户名称　小面馆\n合计 ¥128.50\n2026-12-23',['小面馆'])
 assert.equal(fields.shop,'小面馆')
