@@ -25,6 +25,7 @@ const issueMarkup=section(html,'<dialog id="recall"','</dialog>')+'</dialog>'
 const sharedIssue=section(js,'function issueStats(list){','const recall=')+
  section(js,'async function drawIssue(){',"$('#issueButton').onclick=")
 const guestSource=worker
+ .replace('/* shared receipt column */',()=>section(js,'function billCell(m,count,attrs)','function visibleReceipts(m)'))
  .replace('/* shared diary styles */',()=>sharedStyle)
  .replace('<!-- shared diary graph -->',()=>sharedOrbit)
  .replace('<!-- shared monthly poster -->',()=>issueMarkup.replace(/<div class="desk">.*?<\/div>/,''))

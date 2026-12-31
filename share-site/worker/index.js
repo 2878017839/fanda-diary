@@ -1047,7 +1047,6 @@ header.between{justify-content:flex-start}
 .billGroup{display:flex;flex-wrap:wrap;gap:7px;color:#60766d;font-size:13px;margin-top:8px}
 .billGroup button{display:flex;align-items:center;background:#fff;border:1px solid #dfe9e5;gap:7px;padding:5px 9px 5px 5px;border-radius:9px;font-size:12px;color:#22584a}
 .billGroup img{width:34px;height:46px;object-fit:cover;object-position:top;border-radius:5px}
-#sheet button.billTag{display:inline-flex;align-items:center;gap:3px;border-radius:6px;background:#fcf1da;color:#834d0c;font-size:12px;padding:3px 7px;margin:4px 0}
 #photoViewer #largePhoto.billLarge{max-height:70dvh;overflow:auto;width:min(82vw,590px);align-items:start}
 #photoViewer .billLarge img{cursor:zoom-in}
 #photoViewer .billLarge img.billZoom{cursor:zoom-out;width:100%;height:auto;max-height:none}
@@ -1162,6 +1161,15 @@ const digest=s=>crypto.subtle.digest('SHA-256',utf.encode(s))
 const hex=ab=>Array.from(new Uint8Array(ab),v=>v.toString(16).padStart(2,'0')).join('')
 let epoch=0,loadOriginal=null,viewerEpoch=0
 const originals=new Map()
+/* shared receipt column */
+const receiptRequests=new WeakMap()
+function receiptSource(ref){
+ if(!receiptRequests.has(ref)){
+  const task=loadOriginal(ref).catch(error=>{receiptRequests.delete(ref);throw error})
+  receiptRequests.set(ref,task)
+ }
+ return receiptRequests.get(ref)
+}
 const parse=hash=>/^#([a-f0-9]{32})(?:-([A-HJ-NP-Z2-9]{20}))?$/.exec(hash)
 let teamSession=null,checking=false
 async function refreshTeam(){
@@ -1179,7 +1187,7 @@ setInterval(refreshTeam,45000)
 window.addEventListener('online',refreshTeam)
 document.addEventListener('visibilitychange',refreshTeam)
 function reset(){
- releaseGraph();recall.close();foldShares(false)
+ observeBills(null);releaseGraph();recall.close();foldShares(false)
  $('#journey').hidden=true
  $('#mealOrbit')?.close()
  teamSession=null
@@ -1699,17 +1707,20 @@ function render(){
  if(compact&&$('#showShares').getAttribute('aria-expanded')!=='true')$('#tablePanel').hidden=true
  if(!rows.length){twist();return}
  const hasTotal=rows.every(m=>Number.isSafeInteger(m.total))
+ const showBills=rows.some(m=>Array.isArray(m.bills))
  const table=$('#sheet')
  $('#copyShares').hidden=!people.length
  $('#sheetTitle').textContent=people.length?'分摊明细':'聚餐明细'
  const billCount=rows.reduce((s,m)=>s+(m.bills?.length||0),0)
  setText('#sheetMeta',rows.length+' 顿'+(hasTotal?' · '+money(sum(rows,m=>m.total)):'')+(billCount?' · '+billCount+' 张凭证':''))
  const body=rows.map((m,i)=>`<tr data-idx="${i}">
-  <td><button type="button" class="shop-btn truncate" title="${esc(m.shop)}">${esc(m.shop)}</button><small>${dateText(m.date).slice(mode==='all'?0:5)} · ${m.count} 人</small>${m.bills?.length?'<button class="billTag" data-bill="1">'+icon('receipt')+' 凭证 '+m.bills.length+'</button>':''}</td>
+  <td><button type="button" class="shop-btn truncate" title="${esc(m.shop)}">${esc(m.shop)}</button><small>${dateText(m.date).slice(mode==='all'?0:5)} · ${m.count} 人</small></td>
   ${hasTotal?'<td class="money" aria-label="'+money(m.total)+'">'+cash(m.total)+'</td>':''}
+  ${showBills?billCell(m,m.bills?.length||0,'data-bill="1"'):''}
   ${people.map(n=>`<td class="share">${cents(m,n)==null?'<span class="miss">—</span>':'<span class="fee-input">'+cash(cents(m,n))+'</span>'}</td>`).join('')}
   <td class="edit">${m.images.length?'<button class="tiny" data-gallery="'+i+'" aria-label="查看这顿的照片">'+icon('picture')+' '+m.images.length+'</button>':'<span class="miss">—</span>'}</td></tr>`).join('')
- table.innerHTML=`<table aria-label="分摊总表"><thead><tr><th>饭店 / 日期</th>${hasTotal?'<th>总额</th>':''}${people.map(n=>'<th class="who">'+esc(n)+'</th>').join('')}<th>照片</th></tr></thead><tbody>${body}</tbody>${hasTotal?`<tfoot><tr><td>合计</td><td class="money">${cash(sum(rows,m=>m.total))}</td>${people.map(n=>'<td class="who">'+cash(sum(rows,m=>cents(m,n)||0))+'</td>').join('')}<td></td></tr></tfoot>`:''}</table>`
+ table.innerHTML=`<table aria-label="分摊总表"><thead><tr><th>饭店 / 日期</th>${hasTotal?'<th>总额</th>':''}${showBills?'<th class="billCell" scope="col">付款凭证</th>':''}${people.map(n=>'<th class="who">'+esc(n)+'</th>').join('')}<th>照片</th></tr></thead><tbody>${body}</tbody>${hasTotal?`<tfoot><tr><td>合计</td><td class="money">${cash(sum(rows,m=>m.total))}</td>${showBills?'<td class="billCell">'+billCount+' 张</td>':''}${people.map(n=>'<td class="who">'+cash(sum(rows,m=>cents(m,n)||0))+'</td>').join('')}<td></td></tr></tfoot>`:''}</table>`
+ observeBills(row=>receiptSource(rows[+row.dataset.idx].bills[0]))
  $('#photosJump').hidden=$('#photoRail').hidden=!albums.length
  $('#photoCount').textContent='聚餐相册 · '+albums.length+' 张'
  $('#photoRail').replaceChildren()
@@ -1775,7 +1786,7 @@ function drawBills(m){
   const label=add(b,'span')
   label.textContent='本顿凭证 '+(i+1)
   b.onclick=()=>openBill(billList.findIndex(r=>r.meal===m&&r.i===i))
-  if(loadOriginal)loadOriginal(ref).then(url=>{if(b.isConnected)image.src=url}).catch(()=>{image.hidden=true})
+  if(loadOriginal)receiptSource(ref).then(url=>{if(b.isConnected)image.src=url}).catch(()=>{image.hidden=true})
  }
 }
 async function openBill(index){
@@ -1793,7 +1804,7 @@ async function openBill(index){
  large.className='billLarge';large.textContent='正在加载凭证…'
  if(!dialog.open)dialog.showModal()
  try{
-  const url=await loadOriginal(ref)
+  const url=await receiptSource(ref)
   if(ticket!==viewerEpoch||!dialog.open)return
   const img=new Image()
   img.alt=meal.shop+' · 付款凭证 '+(i+1)

@@ -10,6 +10,9 @@ for(const [page,script] of [['/edit','editor'],['/','guest']]){
  const code=await get(file)
  assert.equal(code,await get('/'+script+'.js'))
  assert.match(code,/function syncSelection/)
+ assert.match(code,/<th class="billCell" scope="col">付款凭证/)
+ assert.match(code,/function observeBills/)
+ assert.match(html,/\.billArt img/)
 }
 const source=await readFile(new URL('../worker/editor.js',import.meta.url),'utf8')
 const part=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)))
@@ -27,6 +30,18 @@ assert.doesNotMatch(await get('/'),/id="(?:save|resetEntry|cloudRun|backupFile|q
 assert.match(source,/if\(!open&&changes.size\)/)
 assert.match(part('function graphMeal','function diaryRows'),/filter\(k=>k&&!m.pics.includes\(k\)\)/)
 assert.doesNotMatch(part('function graphMeal','function diaryRows'),/\.note|\.paid|\.total/)
+const row=(id,space,ids,pics)=>({m:{id,space,ids,pics,shop:'测试店',date:'2026-12-30',total:8800},shares:new Map([[0,4400],[1,4400]])})
+const board={rows:[row(1,'work',[0,1],['a','b']),row(2,'work',[1],['c']),row(3,'love',[0,1],['d']),row(4,'work',[0,1],[])],columns:[{id:0,name:'甲'},{id:1,name:'乙'}]}
+const draw=together=>vm.runInNewContext(part('function iconButton','function paintLedger')+';sheetHTML()',{
+ report:board,together,scope:'work',locked:()=>true,esc:s=>s,icon:s=>s,cash:n=>String(n/100),dateText:s=>s,mode:'month'
+})
+const sheet=draw(false)
+assert.ok(sheet.includes('<th>总额</th><th class="billCell" scope="col">付款凭证</th><th class="who"'))
+assert.equal(sheet.match(/class="billTag"/g).length,3)
+assert.equal(sheet.match(/class="billEmpty"/g).length,1)
+assert.equal(draw(true).match(/class="billTag"/g).length,1)
+assert.match(sheet,/查看付款凭证，共 2 张/)
+console.log('PASS receipts after amount, multiple receipts, empty state, colleague scope')
 const parse=vm.runInNewContext(part('function parseQuick','function applyQuick')+';parseQuick',{cents:v=>Number(v)*100,validDay:d=>!isNaN(Date.parse(d))&&new Date(d).toISOString().startsWith(d)})
 const quick=s=>parse(s,[{name:'本人',id:0},{name:'小陈',id:1},{name:'小马',id:2}],'2026-12-30')
 assert.deepEqual([...quick('昨天 冒菜 121 全员').ids],[0,1,2])

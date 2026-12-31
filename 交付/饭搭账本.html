@@ -781,6 +781,19 @@ header.between{padding:13px 0;gap:12px;flex-wrap:wrap}
 @media(max-width:720px){#recall .issue{grid-template-columns:1fr}#recall .notes{grid-row:1}#recall .pin{margin:0}#recall .desk{margin:0;padding:0;border:0;display:flex;flex-wrap:wrap}#recall .desk button{flex:1}#recall .desk small{display:none}#recall h2{display:none}#journey{order:3;flex:1 0 100%}#journey button{flex:1;justify-content:center}header h1{font-size:17px}header .brand{flex:0 0 auto}header #viewMode{padding-inline:9px;font-size:13px}header #balance{padding:5px}#manageMenu>summary{font-size:13px}}
 </style>
 <style>/* Live diary map */
+#sheet .billCell{padding:6px 7px;text-align:center;white-space:nowrap;min-width:79px}
+#sheet .billTag{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:4px 8px;border-radius:9px;border:1px solid #eedaba;color:#78490e;background:#fff7e6;font-size:13px;line-height:1.2;font-weight:650;vertical-align:middle}
+#sheet .billTag:hover,#sheet .billTag:focus-visible{background:#ffebc2;border-color:#b77929;box-shadow:0 0 0 2px #b779291c}
+#sheet .billArt{display:grid;place-items:center;width:23px;height:31px;border-radius:4px;overflow:hidden;background:white;box-shadow:0 1px 3px #59360629}
+#sheet .billArt .icon{width:16px;height:16px}
+#sheet .billArt img{width:100%;height:100%;object-fit:cover;object-position:center top;display:block}
+#sheet .billEmpty{color:#84938b;font-weight:400}
+@media(max-width:820px){
+ #sheet .billCell{min-width:58px;padding:5px 3px;text-align:center}
+ #sheet .billTag{gap:4px;min-height:44px;padding:4px;font-size:12px}
+ #sheet .billArt{width:19px;height:28px}
+}
+
 #right .summary .filters{width:100%;max-width:none;gap:10px;align-items:center;position:relative;z-index:3}
 #right .filters #pickGroup{display:inline-flex;align-items:center;justify-content:center;gap:7px;margin-left:auto;min-height:44px;padding:8px 15px;border:1px solid #adffe8;border-radius:13px;color:#062e29;background:#97f5da;box-shadow:0 3px 18px #5df0db18;white-space:nowrap;font-size:14px;font-weight:650}
 #right #pickGroup[aria-pressed=true]{background:#174b48;color:#d4fff3;border-color:#8bf4db}
@@ -4354,9 +4367,44 @@ function summarize(key=scope){
 function iconButton(act,id,title,pic){
  return `<button data-act="${act}" data-id="${id}" title="${esc(title)}" aria-label="${esc(title)}">${icon(pic)}</button>`
 }
+// The receipt column is shared by the editor and the read-only page.
+function billCell(m,count,attrs){
+ const label=esc(m.date+' · '+m.shop+' · 查看付款凭证，共 '+count+' 张')
+ return '<td class="billCell">'+(count?
+  '<button type="button" class="billTag" '+attrs+' title="'+label+'" aria-label="'+label+'"><span class="billArt" aria-hidden="true">'+icon('receipt')+'</span>'+count+' 张</button>':
+  '<span class="billEmpty" aria-label="暂无付款凭证">—</span>')+'</td>'
+}
+let billObserver
+function observeBills(load){
+ billObserver?.disconnect()
+ if(!load||!('IntersectionObserver' in window))return
+ const observer=billObserver=new IntersectionObserver(entries=>{
+  for(const entry of entries){
+   const tile=entry.target
+   if(!entry.isIntersecting||!tile.isConnected||!entry.intersectionRect?.height)continue
+   observer.unobserve(tile)
+   const row=tile.closest('tr')
+   // Keep the icon and click target usable even when a preview cannot be fetched.
+   Promise.resolve().then(()=>load(row)).then(src=>{
+    if(!tile.isConnected||!src)return
+    const img=new Image()
+    img.alt='';img.decoding='async'
+    const release=()=>{if(src instanceof Blob)URL.revokeObjectURL(img.src)}
+    img.onerror=release
+    img.onload=()=>{if(tile.isConnected)tile.replaceChildren(img);release()}
+    img.src=src instanceof Blob?URL.createObjectURL(src):src
+   }).catch(()=>{})
+  }
+ })
+ for(const el of document.querySelectorAll('#sheet .billArt'))observer.observe(el)
+}
+function visibleReceipts(m){
+ return !together||(m.space==='work'&&m.ids.includes(0)&&m.ids.length>1)?m.pics:[]
+}
 function sheetHTML(){
  const {rows,columns}=report
  if(!rows.length)return ''
+ const showBills=!together||rows.some(({m})=>visibleReceipts(m).length)
  const body=rows.map(({m,shares})=>{
   const frozen=locked(m),title=esc(m.shop)
   const cells=columns.map(p=>{
@@ -4367,13 +4415,13 @@ function sheetHTML(){
   }).join('')
   return `<tr data-meal="${m.id}">
    <td>${together?`<span class="shop-label">${title}</span>`:`<button class="shop-btn truncate" data-act="details" data-id="${m.id}" title="${title} · 查看明细">${title}</button>`}<small>${dateText(m.date).slice(mode==='all'?0:5)} · ${m.ids.length} 人${scope==='all'?`<span class="book-dot" data-journal="${m.space}" data-tone="${spaces[m.space].theme}" title="${esc(spaces[m.space].name)}">${esc(spaces[m.space].name)}</span>`:''}</small></td>
-   <td class="money">${cash(m.total)}</td>${cells}
+   <td class="money">${cash(m.total)}</td>
+   ${showBills?billCell(m,visibleReceipts(m).length,'data-act="photo" data-id="'+m.id+'"'):''}${cells}
    ${together?'':`<td class="edit">
-   ${m.pics.length?iconButton('photo',m.id,'凭证 '+m.pics.length+' 张','picture'):''}
    ${frozen?`<button class="tiny" data-act="details" data-id="${m.id}">查看</button>`:iconButton('edit',m.id,'修改这顿饭','pen')}
    </td>`}</tr>`
  }).join('')
- return `<table aria-label="分摊总表"><thead><tr><th>饭店 / 日期</th><th>总额</th>${columns.map(p=>`<th class="who" title="${esc(p.name)}">${esc(p.name)}</th>`).join('')}${together?'':'<th>操作</th>'}</tr></thead><tbody>${body}</tbody>${rows.length>1?'<tfoot></tfoot>':''}</table>`
+ return `<table aria-label="分摊总表"><thead><tr><th>饭店 / 日期</th><th>总额</th>${showBills?'<th class="billCell" scope="col">付款凭证</th>':''}${columns.map(p=>`<th class="who" title="${esc(p.name)}">${esc(p.name)}</th>`).join('')}${together?'':'<th>操作</th>'}</tr></thead><tbody>${body}</tbody>${rows.length>1?'<tfoot></tfoot>':''}</table>`
 }
 function paintLedger(){
  const {rows,columns,bad,total,mine,due,received}=report
@@ -4385,7 +4433,8 @@ function paintLedger(){
   return group.length?`<span><span class="member-book" data-journal="${k}" data-tone="${spaces[k].theme}">${badge(k)}</span>${group.length} 顿 <b>${yuan(group.reduce((v,r)=>v+r.m.total,0))}</b></span>`:''
  }).join('')
  $('#tablePanel').hidden=!rows.length||(together&&!exposeShares)
- setText('#sheetMeta',rows.length+' 顿 · '+yuan(total))
+ const billCount=rows.reduce((n,{m})=>n+visibleReceipts(m).length,0)
+ setText('#sheetMeta',rows.length+' 顿 · '+yuan(total)+(billCount?' · '+billCount+' 张凭证':''))
  if(together&&exposeShares||changes.size)foldSheet(true)
  $('#showShares').hidden=!together||!rows.length
  $('#copyShares').hidden=!!changes.size
@@ -4410,7 +4459,7 @@ function paintLedger(){
    field.classList.toggle('invalid',!!error&&pid in fixed)
   }
  }
- if(rows.length>1)$('#sheet tfoot').innerHTML=`<tr><td>合计</td><td>${cash(total)}</td>${columns.map(p=>`<td class="who">${bad?'—':cash(p.total)}</td>`).join('')}${together?'':'<td></td>'}</tr>`
+ if(rows.length>1)$('#sheet tfoot').innerHTML=`<tr><td>合计</td><td>${cash(total)}</td>${!together||billCount?'<td class="billCell">'+billCount+' 张</td>':''}${columns.map(p=>`<td class="who">${bad?'—':cash(p.total)}</td>`).join('')}${together?'':'<td></td>'}</tr>`
  const others=columns.filter(p=>p.id!==0).sort((a,b)=>b.due-a.due)
  $('#paymentPanel').hidden=!others.length
  $('#copyDue').hidden=!!bad||!due||changes.size>0
@@ -4427,6 +4476,7 @@ function render(keepPosition=false){
  setRange();paintSpaces();report=summarize()
  if(!together)localPrefs.put('view',{scope,mode})
  sheet.innerHTML=sheetHTML();paintLedger();renderJournal();sharing.offerSync()
+ observeBills(row=>readPhoto(visibleReceipts(meal(+row.dataset.meal))[0]))
  try{renderOrbit()}catch(e){console.error(e);$('#orbStage').hidden=$('#orbitMeta').hidden=true}
  if(keepPosition){sheet.scrollLeft=left;sheet.scrollTop=top}
 }
@@ -4446,7 +4496,7 @@ $('#sheet').oninput=e=>{
  report=summarize();paintLedger()
 }
 $('#sheet').onkeydown=e=>{
- if(e.key==='Enter'&&!e.isComposing&&changes.size&&!busy)applyChanges().catch(fail)
+ if(e.key==='Enter'&&e.target.matches('[data-person]')&&!e.isComposing&&changes.size&&!busy)applyChanges().catch(fail)
  if(e.key==='Escape'&&e.target.dataset.person!==undefined){
   changes.delete(+e.target.closest('tr').dataset.meal);render(true)
  }
@@ -4661,11 +4711,12 @@ async function moveToAlbum(key,temporary){
 async function showPhoto(keys,i=0,temporary=false,mid=null){
  const fromCard=mid!==null
  const memory=fromCard&&memoryOf(meal(mid)).photos.includes(keys[i])
- if((together&&!memory)||!keys[i])return
+ const restricted=()=>together&&!memory&&!report.rows.some(({m})=>visibleReceipts(m).includes(keys[i]))
+ if(restricted()||!keys[i])return
  const key=keys[i],request=++galleryRequest,label=memory?'聚餐照':'凭证'
  const url=temporary?draftPhotos.get(key)?.url:URL.createObjectURL(await readPhoto(key))
  if(!url)return
- if(request!==galleryRequest||(!memory&&together)||(fromCard&&mid!==selectedMeal)){if(!temporary)URL.revokeObjectURL(url);return}
+ if(request!==galleryRequest||restricted()||(fromCard&&mid!==selectedMeal)){if(!temporary)URL.revokeObjectURL(url);return}
  dialog(label+' '+(i+1)+' / '+keys.length,`<img alt="${label}" src="${url}">
  <div class="between bottom"><button data-act="picPrev" ${i?'':'disabled'}>上一张</button><a href="${url}" download="${label}-${i+1}">保存图片</a><button data-act="picNext" ${i<keys.length-1?'':'disabled'}>下一张</button></div>`,'photo')
  if(!temporary)modal.addEventListener('close',()=>URL.revokeObjectURL(url),{once:true})
@@ -5135,7 +5186,7 @@ async function act(button){
  const {act,mode:periodMode,key,source}=button.dataset
  const id=Number(button.dataset.id),mid=Number(button.dataset.mid)
  if(busy||!book||!draft)return
- if(together&&!['close','view','shares','period','prev','next','older','newer','hop','openSnap','pickSnap','copyShares','post'].includes(act))return
+ if(together&&!['close','view','shares','period','prev','next','older','newer','hop','openSnap','pickSnap','copyShares','post','photo'].includes(act))return
  switch(act){
   case 'newJournal':return openJournalForm()
   case 'manageJournals':return manageJournals()
@@ -5217,7 +5268,7 @@ async function act(button){
   case 'discard':changes.clear();render(true);return
   case 'apply':return applyChanges()
   case 'details':if(noChanges())showMeal(meal(id));return
-  case 'photo':return showPhoto(meal(id).pics)
+  case 'photo':return showPhoto(visibleReceipts(meal(id)))
   case 'edit':modal.close();return editMeal(meal(id))
   case 'erase':return erase(meal(id))
   case 'person':if(noChanges())personDetail(id);return
