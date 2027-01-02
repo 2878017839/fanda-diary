@@ -159,6 +159,9 @@ td small{display:block;margin-top:2px}
 .read-fee{color:#606d65;font-weight:600}
 .paid{color:#2b7452;font-weight:600}
 .dirty td{background:#fffcf1}
+.share .delta{display:block;font-size:12px;color:#12594a;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums}
+.share .delta.more{color:#874417}
+.delta del{font-weight:400;margin-right:5px;color:#596963}
 .bad-row td{background:#fff4f1}
 tfoot tr td,tfoot tr>:first-child{font-weight:650;background:#eef6f2;color:#164f3b;border-bottom:0}
 tfoot .who{text-align:center}
@@ -291,6 +294,13 @@ header{position:relative}
 .place,#paperCover img{width:100%;height:100%;display:block;object-fit:cover;min-width:0;min-height:0;border-radius:2px;overflow:hidden}
 #zoomCover{position:absolute;inset:1%;z-index:2;padding:0;background:transparent;cursor:zoom-in}
 .story{min-width:0}
+#moment{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-top:10px;margin-top:12px;border-top:1px dashed #ad81385c}
+#moment .seal{display:grid;place-content:center;justify-items:center;min-width:52px;height:52px;padding:2px 7px;border-radius:50%;border:3px double currentColor;color:#a13d23;transform:rotate(-9deg);font-size:12px;line-height:1.05}
+#moment .seal b{font:italic bold 22px/1 Georgia,serif}
+#moment .verse{flex:1 1 130px;min-width:0;overflow-wrap:anywhere;line-height:1.55;font-size:13px;color:#74542e}
+#moment strong{display:block;font-size:15px;color:#163e36}
+#moment button{min-height:44px;background:#0d5448;color:#fff;padding:8px 13px;font-size:14px}
+#moment button:hover{background:#15705e}
 #when,.guests{display:flex;align-items:center;gap:7px;font-size:13px;color:#81663c;font-weight:550}
 #when .icon,.guests .icon{width:16px;height:16px}
 #pager{gap:3px}

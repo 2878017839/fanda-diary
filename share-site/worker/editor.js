@@ -1144,7 +1144,7 @@ async function saveMeal(){
  await store(b,extra)
  selectedMeal=m.id
  if(date<range[0]||date>range[1]){mode='all';offset=0}
- resetForm();render();celebrate();lightGraph()
+ resetForm();render();celebrate(!edit);lightGraph()
 }
 
 
@@ -2210,6 +2210,17 @@ function spaceScene(canvas,nodes,links,onPick){
  #compare{background:#92f6d7;color:#062e2b;padding-inline:14px;font-weight:650}
  #compare[aria-pressed=true]{color:#fff;background:#17655d}
  @media(max-width:550px){.preview #groupBar{margin-inline:8px}.preview #roster{flex-basis:100%}}
+ #sharedTrail{display:flex;align-items:center;gap:8px;min-width:0;margin:0 16px 8px}
+ #stops{display:flex;flex:1;min-width:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#45857b transparent;scroll-snap-type:x proximity;gap:8px;padding:4px}
+ #stops button{flex:none;scroll-snap-align:start;background:#b1fff909;border:1px solid #a5e5e127;padding:6px 11px 6px 6px;text-align:left;color:#e6faf7;min-height:54px}
+ #stops img,#stops i{width:40px;height:40px;border-radius:7px;object-fit:cover;display:grid;place-items:center;background:#1c4048;color:#fbd599;font:italic 20px Georgia}
+ #stops span{display:grid;gap:2px;max-width:9em;font-size:14px}
+ #stops b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:550}
+ #stops time{font-size:12px;color:#add2d1;font-variant-numeric:tabular-nums}
+ #stops button:hover,#stops button[aria-current=true]{background:#254247;border-color:#ffda94;color:#ffdf99}
+ #sharedTrail>button{min-width:36px;min-height:44px;color:#b9dfde;font:24px/1 Georgia,serif}
+ #sharedTrail>button:disabled{visibility:hidden}
+ @media(max-width:550px){#sharedTrail{margin-inline:4px;gap:0}#stops span{max-width:7em}}
  </style>
  <main>
   <header><div class="brand">${icon('graph')}</div><h1>饭搭图谱</h1><span id="scope"></span>
@@ -2238,6 +2249,11 @@ function spaceScene(canvas,nodes,links,onPick){
      <div id="lensLabel" aria-live="polite"></div>
     </div>
    </div>
+   <nav id="sharedTrail" aria-label="同桌足迹" hidden>
+    <button id="pastStops" aria-label="较早的饭局">‹</button>
+    <div id="stops"></div>
+    <button id="laterStops" aria-label="较晚的饭局">›</button>
+   </nav>
    <footer><nav id="trail" aria-label="浏览足迹" hidden></nav><p>拖动旋转　·　滚轮缩放　·　点击节点查看跳转关系</p><div class="tools">
    <button id="back" title="回到上一节点" aria-label="回到上一节点">${icon('back')}</button>
    <button id="minus" title="缩小" aria-label="缩小">${icon('minus')}</button>
@@ -2433,6 +2449,55 @@ function spaceScene(canvas,nodes,links,onPick){
  }
 // Keep playback separate from visit history and never change the ledger.
  let frames=[]
+ // The inline strip mirrors the graph intersection. Reuse its thumbnails and photo viewer.
+ const stops=el('#stops'),tiles=new Map()
+ function updateArrows(){
+  const remaining=stops.scrollWidth-stops.clientWidth
+  const prev=el('#pastStops'),next=el('#laterStops')
+  prev.disabled=stops.scrollLeft<2
+  next.disabled=remaining-stops.scrollLeft<2
+ }
+ stops.onscroll=updateArrows
+ for(const [id,direction] of [['#pastStops',-1],['#laterStops',1]])el(id).onclick=()=>{
+  stops.scrollBy({left:direction*stops.clientWidth*.85,behavior:quiet?'instant':'smooth'})
+ }
+ function markStop(){
+  for(const [n,tile] of tiles){
+   if(n!==inspected){tile.removeAttribute('aria-current');continue}
+   tile.setAttribute('aria-current','true')
+   const a=tile.getBoundingClientRect(),b=stops.getBoundingClientRect()
+   const shift=a.left<b.left?a.left-b.left:a.right>b.right?a.right-b.right:0
+   if(shift)stops.scrollBy({left:shift,behavior:quiet?'instant':'smooth'})
+  }
+ }
+ function fillTrail(){
+  const nav=el('#sharedTrail')
+  tiles.clear();stops.replaceChildren()
+  nav.hidden=!comparing||!frames.length
+  if(nav.hidden)return
+  const sorted=frames.slice().sort((a,b)=>a.date.localeCompare(b.date)||Number(a.id)-Number(b.id))
+  const multiYear=sorted[0].date.slice(0,4)!==sorted.at(-1).date.slice(0,4)
+  for(const [index,m] of sorted.entries()){
+   const n=m.node,tile=document.createElement('button')
+   tile.type='button';tile.title=n.title;tile.setAttribute('aria-label',n.title+' · '+m.count+' 人同桌')
+   tile.innerHTML='<i aria-hidden="true"></i><span><time></time><b></b></span>'
+   tile.firstChild.textContent=String(index+1).padStart(2,'0')
+   tile.querySelector('time').textContent=m.date.slice(multiYear?0:5).replaceAll('-','.')+' · '+m.count+' 人'
+   tile.querySelector('b').textContent=m.shop
+   tile.onclick=()=>{
+    if(inspected===n&&lens.hidden)spotlight(n)
+    else choose(n)
+    tile.focus({preventScroll:true})
+   }
+   tiles.set(n,tile);stops.append(tile)
+   if(n.image)fillStopPhoto(n)
+  }
+  stops.scrollLeft=0;updateArrows()
+ }
+ function fillStopPhoto(n){
+  const tile=tiles.get(n)
+  if(tile){const img=n.image.cloneNode();img.alt='';tile.firstChild.replaceWith(img)}
+ }
  const idsOf=()=>[...picks].map(p=>Number(p.key.slice(7)))
  function graphSelection(){
   return {pick:active.key,ids:comparing?idsOf():null,exact:comparing&&el('#exact').checked}
@@ -2440,6 +2505,7 @@ function spaceScene(canvas,nodes,links,onPick){
  function syncSelection(){
   foldPhoto();el('#route').hidden=comparing;totals(people.length,meals.length)
   frames=comparing?(comparison?.shared||[]).map(n=>n.rows[0]):meals
+  if(inline)fillTrail()
   el('#toolsPair').hidden=!comparing||picks.size<2
   el('#postPair').hidden=!options.post||!frames.length||!options.sameBook?.(frames)
   el('#keepPair').hidden=!options.keep||!options.canSave?.(idsOf())
@@ -2495,6 +2561,7 @@ function spaceScene(canvas,nodes,links,onPick){
   if(!comparison?.lit.has(n))return
   inspected=inspected===n?null:n
   spotlight(inspected)
+  if(inline)markStop()
   if(inline&&inspected)options.highlight(inspected,true)
   groupDetails()
  }
@@ -2672,6 +2739,7 @@ function spaceScene(canvas,nodes,links,onPick){
      await thumb.decode()
      if(!host.open)return
      node.image=thumb;scene.redraw();
+     if(inline)fillStopPhoto(node)
      if((comparing?inspected:active)===node){el('#photo').src=thumb.src;el('#photo').hidden=false}
      for(const row of el('#items').children)if(row.mealNode===node&&row.firstChild.tagName==='SPAN'){
       const pic=thumb.cloneNode();pic.alt='';row.firstChild.replaceWith(pic)
@@ -2723,6 +2791,12 @@ function spaceScene(canvas,nodes,links,onPick){
   e.stopPropagation()
   if(e.key==='Escape'&&!el('#matches').hidden){e.preventDefault();el('#matches').hidden=true;el('canvas').focus();return}
   if(ui.activeElement?.tagName==='INPUT'&&ui.activeElement.type!=='checkbox')return
+  if(stops.contains(ui.activeElement)&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){
+   e.preventDefault()
+   const neighbor=e.key==='ArrowLeft'?ui.activeElement.previousElementSibling:ui.activeElement.nextElementSibling
+   neighbor?.focus()
+   return
+  }
   if(!lens.hidden&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){
    e.preventDefault();turnShot(e.key==='ArrowLeft'?-1:1);return
   }
@@ -2739,13 +2813,15 @@ function spaceScene(canvas,nodes,links,onPick){
   cv.setAttribute('aria-label','饭搭关系图，拖动旋转，点击饭局联动相册')
   pick(home)
   const observer=new IntersectionObserver(entries=>scene.sleep(!entries[0].isIntersecting))
+  const resizer=new ResizeObserver(updateArrows)
+  resizer.observe(stops)
   observer.observe(host)
   return {rotate(){foldPhoto();play(!spinning);return spinning},
    reset(){play(false);if(comparing)compare(false);pick(home,false);options.highlight(home)},
    toggleGroup(){compare(!comparing);if(comparing)el('#roster input')?.focus({preventScroll:true})},
    selection(){return comparing?graphSelection():null},
    open(){options.expand(graphSelection())},
-   stop(){foldPhoto();photoObserver.disconnect();host.open=false;observer.disconnect();scene.stop();for(const u of urls)URL.revokeObjectURL(u);host.remove()}}
+   stop(){foldPhoto();resizer.disconnect();photoObserver.disconnect();host.open=false;observer.disconnect();scene.stop();for(const u of urls)URL.revokeObjectURL(u);host.remove()}}
  }
  const old=document.documentElement.style.overflow
  document.documentElement.style.overflow='hidden'
@@ -3049,12 +3125,38 @@ function foldSheet(open,fromUser=false){
  $('#toggleSheet').setAttribute('aria-expanded',String(open))
  box.inert=!open
  if(open&&fromUser){
-  const reveal=()=>{if(panel.classList.contains('expanded'))panel.scrollIntoView({block:'nearest',behavior:reduced.matches?'instant':'smooth'})}
+  const reveal=()=>{if(panel.classList.contains('expanded')&&!box.contains(document.activeElement))panel.scrollIntoView({block:'nearest',behavior:reduced.matches?'instant':'smooth'})}
   if(!reduced.matches)motion(box,[{transform:'translateY(-10px)'},{offset:.7,transform:'translateY(4px)'},{transform:'none'}],470)
   setTimeout(reveal,reduced.matches?0:430)
  }
 }
 $('#toggleSheet').onclick=()=>foldSheet(!$('#tablePanel').classList.contains('expanded'),true)
+// Count actual visits, independent of the active month and other journals.
+function journalMoment(records,selected){
+ const visits=records.filter(m=>m.space===selected.space&&m.ids.length>1&&
+  (m.date<selected.date||m.date===selected.date&&m.id<=selected.id))
+  .sort((a,b)=>a.date.localeCompare(b.date)||a.id-b.id)
+ const n=visits.length
+ if(visits.at(-1)?.id!==selected.id||n!==1&&n%10!==0)return null
+ const first=visits[0]
+ return {n,first,shops:new Set(visits.map(m=>m.shop)).size,items:visits.slice(-10)}
+}
+function renderMoment(content,m){
+ if(together)return
+ const mark=journalMoment(book.meals,m)
+ if(!mark)return
+ const {n,first,shops,items}=mark
+ const line=n===1?'把第一次同桌留在小票上。':'第一次是 '+dateText(first.date)+'，在「'+first.shop+'」。'+(shops===1?'每一顿都在这里。':'到这天，已经吃过 '+shops+' 家店。')
+ const box=document.createElement('div')
+ box.id='moment'
+ box.innerHTML='<span class="seal" aria-hidden="true"><b>'+n+'</b>同桌</span>'+
+  '<div class="verse"><strong>'+esc(spaces[m.space].name)+' · 第 '+n+' 顿聚餐</strong>'+esc(line)+'</div>'+
+  '<button type="button">'+icon('receipt')+'纪念小票</button>'
+ const button=box.querySelector('button')
+ button.title=n===1?'用这顿饭制作小票':'用截至这天的最近 10 顿聚餐制作小票，可再挑选'
+ button.onclick=()=>postView.open(items,'我们的第 '+n+' 顿饭')
+ content.append(box)
+}
 function renderJournal(direction=0){
  launchOrbit.hidden=false;launchOrbit.disabled=!diaryRows().length
  $('#repeatMeal').hidden=!report.rows.length||together
@@ -3100,6 +3202,7 @@ function renderJournal(direction=0){
   $('#when').innerHTML=(scope==='all'?`<span id="bookBadge" data-journal="${m.space}" data-tone="${spaces[m.space].theme}">${badge(m.space)}</span>`:'')+icon('calendar')+dateText(m.date)+'　周'+weekday
   const attendees=m.ids.map(id=>esc(displayName(member(id))))
   content.innerHTML=`<h3>${esc(m.shop)}</h3><div class="guests">${icon('people')}<span>${attendees.join('、')}</span></div>${memo.text?`<p class="excerpt">${esc(memo.text)}</p>`:''}`
+  renderMoment(content,m)
   edit.dataset.id=m.id
   edit.innerHTML=icon(memo.text||memo.photos.length?'pen':'camera')+(memo.text||memo.photos.length?'编辑小记':'补照片和小记')
  }else{
@@ -3173,12 +3276,15 @@ stage.addEventListener('pointermove',e=>{
  stage.style.setProperty('--light',(x*120+50)+'%')
 })
 stage.addEventListener('pointerleave',()=>{stage.removeAttribute('style')})
-function celebrate(){
+function celebrate(added=false){
  $('#toast').hidden=true
  twist()
+ const mark=added&&$('#moment .seal')
+ if(!mark){notify('已保存到聚餐日记');return}
+ motion(mark,[{opacity:0,transform:'rotate(-28deg) scale(1.65)'},{offset:.65,opacity:1,transform:'rotate(-6deg) scale(.92)'},{transform:'rotate(-9deg) scale(1)'}],440)
+ notify('已保存 · '+$('#moment strong').textContent)
  const r=stage.getBoundingClientRect()
- if(r.top>innerHeight||r.bottom<0)notify('已保存到聚餐日记')
- if(reduced.matches||typeof stage.animate!=='function')return
+ if(r.top>innerHeight||r.bottom<0||reduced.matches||typeof stage.animate!=='function')return
  for(let i=0;i<19;i++){
   const p=document.createElement('i'),a=Math.PI*2*i/19,dist=(.38+.31*Math.random())*r.width
   p.className='confetti'
@@ -3289,6 +3395,11 @@ function sheetHTML(){
  }).join('')
  return `<table aria-label="分摊总表"><thead><tr><th>饭店 / 日期</th><th>总额</th>${showBills?'<th class="billCell" scope="col">付款凭证</th>':''}${columns.map(p=>`<th class="who" title="${esc(p.name)}">${esc(p.name)}</th>`).join('')}${together?'':'<th>操作</th>'}</tr></thead><tbody>${body}</tbody>${rows.length>1?'<tfoot></tfoot>':''}</table>`
 }
+function compareShares(m,shares){
+ const before=allocate(m.total,m.ids,m.fixed).shares
+ return new Map(before.filter(s=>shares.has(s.id)&&shares.get(s.id)!==s.fee)
+  .map(s=>[s.id,{old:s.fee,delta:shares.get(s.id)-s.fee}]))
+}
 function paintLedger(){
  const {rows,columns,bad,total,mine,due,received}=report
  setText('#accountRange',spaces[scope].name+' · '+$('#range').textContent)
@@ -3319,10 +3430,20 @@ function paintLedger(){
   const {m,shares,error,fixed}=rows[row.sectionRowIndex]
   row.classList.toggle('dirty',changes.has(m.id))
   row.classList.toggle('bad-row',!!error)
+  const diff=!error&&changes.has(m.id)?compareShares(m,shares):null
   for(const field of row.querySelectorAll('[data-person]')){
    const pid=+field.dataset.person
    applyInput(field,shares.get(pid),pid in fixed)
    field.classList.toggle('invalid',!!error&&pid in fixed)
+   const change=diff?.get(pid),previous=field.nextElementSibling
+   if(!change){previous?.remove();field.removeAttribute('aria-describedby');continue}
+   const hint=previous||document.createElement('span')
+   hint.id='delta-'+m.id+'-'+pid
+   hint.className=change.delta>0?'delta more':'delta'
+   hint.innerHTML='<del>'+cash(change.old)+'</del>'+(change.delta>0?'+':'−')+cash(Math.abs(change.delta))
+   hint.setAttribute('aria-label','原分摊 '+yuan(change.old)+(change.delta>0?'，增加 ':'，减少 ')+yuan(Math.abs(change.delta)))
+   if(!previous)field.after(hint)
+   field.setAttribute('aria-describedby',hint.id)
   }
  }
  if(rows.length>1)$('#sheet tfoot').innerHTML=`<tr><td>合计</td><td>${cash(total)}</td>${!together||billCount?'<td class="billCell">'+billCount+' 张</td>':''}${columns.map(p=>`<td class="who">${bad?'—':cash(p.total)}</td>`).join('')}${together?'':'<td></td>'}</tr>`
